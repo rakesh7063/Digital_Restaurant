@@ -42,3 +42,18 @@ Owners manage staff and the restaurant. Managers can view the roster and maintai
 
 ## Next milestone
 Day 4 covers restaurant tables, QR codes and short-lived dining sessions.
+
+# 2026-12-15 | Day 4
+
+Added TableModule, RestaurantTable and TableSession. Managers and owners can maintain tables and generate or rotate printable QR codes. Staff can view occupancy. Waiters, managers and owners can close sessions. The mobile check-in page previews the table and starts one 60-minute session after confirmation.
+
+## Verification
+- Node 24 build and lint passed. 14 unit and architecture tests and 30 integration tests passed.
+- PostgreSQL 17 applied all four migrations. Prisma reported current history and no schema difference.
+- Tests decoded the generated PNG, verified tenant isolation and credential separation, raced simultaneous check-ins, and covered manual closure, expiration, disabled tables and QR replacement.
+- Headless Edge at 390 by 844 pixels confirmed check-in and same-tab reload against an isolated database with exactly one session.
+- Both development containers are healthy. OpenAPI lists 13 new operations. Readiness and scan returned 200. Unauthenticated table and dining session requests returned 401.
+- Production npm audit reported zero vulnerabilities. The full install reported 18 moderate development dependency findings. Hosted CI and a physical phone scan have not been run.
+
+## Next milestone
+Day 5 covers the customer menu and cart. Before printing for phones, configure a reachable APP_BASE_URL and regenerate images as described in docs/DEMO_GUIDE.md.

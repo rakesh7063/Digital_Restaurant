@@ -1,5 +1,5 @@
 # Digital Restaurant
-Day 3 includes restaurant settings, staff and menu management, authentication, role checks, tenant isolation and health monitoring in one NestJS application backed by PostgreSQL 17. Follow the [staff demo](docs/DEMO_GUIDE.md) to generate a development owner and sign in with Swagger.
+Day 4 includes QR table check-in, dining sessions, restaurant settings, staff and menu management, authentication, role checks, tenant isolation and health monitoring in one NestJS application backed by PostgreSQL 17. Follow the [staff demo](docs/DEMO_GUIDE.md) to generate a development owner and sign in with Swagger.
 
 ## Run with Docker Desktop and Node 24
 From the repository root, initialize a fresh checkout once. Skip the first command if .env already exists. It refuses to overwrite existing settings.

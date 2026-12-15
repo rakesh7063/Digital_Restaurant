@@ -1,0 +1,96 @@
+import { Injectable, Inject, UnauthorizedException } from '@nestjs/common';
+import { randomBytes, createHash } from 'node:crypto';
+import QRCode from 'qrcode';
+import { Page, paginate, requireChanges } from '../../common/input';
+import { TableRepository } from './repository';
+import { CreateTable, UpdateTable } from './dto';
+
+const randomCode = () => randomBytes(32).toString('base64url');
+const digest = (value: string) =>
+  createHash('sha256').update(value).digest('hex');
+const lifetimeMs = 60 * 60 * 1000;
+type TableRow = Awaited<ReturnType<TableRepository['get']>>;
+function view(row: TableRow) {
+  const { id, name, capacity, enabled, sessions } = row;
+  return {
+    id,
+    name,
+    capacity,
+    enabled,
+    status: !enabled ? 'DISABLED' : sessions.length ? 'OCCUPIED' : 'AVAILABLE',
+    session: sessions[0] ?? null,
+  };
+}
+function sessionView(row: Awaited<ReturnType<TableRepository['start']>>) {
+  return {
+    sessionId: row.id,
+    expiresAt: row.expiresAt,
+    tableId: row.table.id,
+    restaurantId: row.table.restaurantId,
+    tableName: row.table.name,
+    restaurantName: row.table.restaurant.name,
+  };
+}
+export type DiningContext = ReturnType<typeof sessionView>;
+@Injectable()
+export class TableService {
+  constructor(
+    private repo: TableRepository,
+    @Inject('TABLE_BASE_URL') private base: string,
+  ) {}
+  async list(tenant: string, page: Page) {
+    return paginate((await this.repo.list(tenant, page)).map(view), page);
+  }
+  async get(tenant: string, id: string) {
+    return view(await this.repo.get(tenant, id));
+  }
+  async create(tenant: string, body: CreateTable) {
+    return view(await this.repo.create(tenant, body, randomCode()));
+  }
+  async edit(tenant: string, id: string, body: UpdateTable) {
+    requireChanges(body);
+    return view(await this.repo.edit(tenant, id, body));
+  }
+  remove(tenant: string, id: string) {
+    return this.repo.remove(tenant, id);
+  }
+  async rotate(tenant: string, id: string) {
+    return view(await this.repo.edit(tenant, id, {}, randomCode()));
+  }
+  async qr(tenant: string, id: string) {
+    const { qrCode } = await this.repo.qr(tenant, id);
+    const url = new URL('/api/v1/dining/scan', this.base);
+    url.hash = qrCode;
+    return {
+      url: url.href,
+      png: await QRCode.toBuffer(url.href, {
+        width: 512,
+        margin: 4,
+        errorCorrectionLevel: 'M',
+      }),
+    };
+  }
+  async preview(code: string) {
+    const table = await this.repo.preview(code);
+    return {
+      restaurantName: table.restaurant.name,
+      tableName: table.name,
+      capacity: table.capacity,
+      available: table.sessions.length === 0,
+    };
+  }
+  async start(code: string) {
+    const token = randomCode();
+    const session = await this.repo.start(code, digest(token), lifetimeMs);
+    return { ...sessionView(session), token, tokenType: 'Bearer' };
+  }
+  async resolve(token: string): Promise<DiningContext> {
+    if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new UnauthorizedException();
+    const row = await this.repo.resolve(digest(token));
+    if (!row) throw new UnauthorizedException();
+    return sessionView(row);
+  }
+  close(tenant: string, sessionId: string) {
+    return this.repo.close(tenant, sessionId);
+  }
+}

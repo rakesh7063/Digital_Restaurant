@@ -39,3 +39,12 @@ erDiagram
 StaffProfile uses a composite tenant and user foreign key. Deleting the parent account cascades to its profile. The staff API preserves accounts on deactivation.
 
 Menu categories have unique names per restaurant. Items have unique names per category. A composite tenant and category foreign key prevents cross-restaurant assignment and restricts category deletion. Price is numeric(12,2) with a positive, non-NaN check. API validation rejects excess precision before insertion. Category and item names use case-sensitive uniqueness.
+
+## Tables and sessions
+```mermaid
+erDiagram
+ Restaurant ||--o{ RestaurantTable : owns
+ RestaurantTable ||--o{ TableSession : hosts
+```
+
+RestaurantTable names are unique per restaurant. QR codes are globally unique random strings. TableSession references the composite restaurantId and tableId key. A SQL partial unique index allows at most one row without closedAt for each table. Expiration is evaluated at read time. The next check-in retires an expired row before inserting the next session. Preserve the partial index and capacity check in future migrations. Deletion is restricted for tables with session history.

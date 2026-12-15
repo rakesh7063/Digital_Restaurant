@@ -1,5 +1,5 @@
 # Feature boundaries
-Health, Auth, Restaurant, Staff and Menu are implemented. Auth exports decorators and an account provider through its public entry point. Health opts out of authentication explicitly. Staff owns profile persistence and coordinates account writes with Auth. Restaurant owns tenant settings. Menu owns categories, pricing and availability.
+Health, Auth, Restaurant, Staff, Menu and Table are implemented. Auth exports decorators and an account provider through its public entry point. Health opts out of authentication explicitly. Staff owns profile persistence and coordinates account writes with Auth. Restaurant owns tenant settings. Menu owns categories, pricing and availability. Table owns QR validation, occupancy and dining credentials.
 
 Solid arrows show current dependencies. Dotted arrows show planned calls and notification subscriptions.
 ```mermaid
@@ -9,7 +9,7 @@ flowchart TD
  Menu --> Auth
  Health --> Auth
  Admin -.-> Restaurant
- Table -.-> Restaurant
+ Table --> Auth
  Order -.-> Table
  Order -.-> Menu
  Kitchen -.-> Order

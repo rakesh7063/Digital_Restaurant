@@ -8,6 +8,7 @@ datasource db {
 }
 
 model Restaurant {
+  tables     RestaurantTable[]
   categories MenuCategory[]
   users      User[]
   id         String              @id @default(uuid()) @db.Uuid
@@ -129,4 +130,35 @@ model MenuItem {
   @@unique([restaurantId, id])
   @@unique([restaurantId, categoryId, name])
   @@index([restaurantId, name, id])
+}
+
+model RestaurantTable {
+  id           String         @id @default(uuid()) @db.Uuid
+  restaurantId String         @db.Uuid
+  createdAt    DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime       @updatedAt @db.Timestamptz(3)
+  restaurant   Restaurant     @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  name         String         @db.VarChar(80)
+  capacity     Int
+  enabled      Boolean        @default(true)
+  qrCode       String         @unique @db.VarChar(43)
+  sessions     TableSession[]
+
+  @@unique([restaurantId, id])
+  @@unique([restaurantId, name])
+}
+
+model TableSession {
+  id           String          @id @default(uuid()) @db.Uuid
+  restaurantId String          @db.Uuid
+  createdAt    DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime        @updatedAt @db.Timestamptz(3)
+  tableId      String          @db.Uuid
+  table        RestaurantTable @relation(fields: [restaurantId, tableId], references: [restaurantId, id], onDelete: Restrict)
+  digest       String          @unique @db.Char(64)
+  expiresAt    DateTime        @db.Timestamptz(3)
+  closedAt     DateTime?       @db.Timestamptz(3)
+
+  @@unique([restaurantId, id])
+  @@index([restaurantId, tableId, expiresAt])
 }

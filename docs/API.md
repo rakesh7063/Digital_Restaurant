@@ -44,3 +44,27 @@ Staff passwords require 12 to 256 characters. Assign MANAGER, WAITER, CASHIER or
 Use positive price strings with up to ten integer digits and two fractional digits, such as "149.50". Prices return with exactly two fractional digits. Staff lists include unavailable items. New items default to available.
 
 POST returns 201, GET and PATCH return 200 and DELETE returns 204. Missing or foreign IDs return 404. Duplicate records and attempts to delete a populated category return 409.
+
+## Tables and QR check-in
+
+All paths use /api/v1. Table operations require staff bearer authentication. Owners and managers can administer tables. Waiters may also close dining sessions.
+
+| Method | Path | Behavior |
+|---|---|---|
+| GET | /tables | Paginated list for authenticated staff |
+| GET | /tables/{id} | Table status and current session ID and deadline |
+| POST | /tables | Create with name and capacity from 1 to 100 |
+| PATCH | /tables/{id} | Change name, capacity or enabled |
+| DELETE | /tables/{id} | Delete unused table, 409 if it has session history |
+| GET | /tables/{id}/qr | Return url and image as PNG data URI |
+| GET | /tables/{id}/qr.png | Download printable PNG |
+| POST | /tables/{id}/qr/rotate | Replace code and revoke current session, then fetch new PNG |
+| POST | /tables/sessions/{sessionId}/close | End one live session, returns 204 |
+| GET | /dining/scan | Public confirmation page opened by QR |
+| POST | /dining/preview | Public restaurant and table names, capacity and availability |
+| POST | /dining/sessions | Create a dining session and return a bearer credential once |
+| GET | /dining/session | Resolve current dining bearer credential |
+
+Both public POST routes accept only `{"code":"<43-character QR fragment>"}`. The fragment follows the # in the generated URL. A malformed code returns 400. Unknown, disabled and replaced codes return 404. An occupied table returns 409 on session creation. The preview never reserves a table.
+
+The session creation response contains token, tokenType, sessionId, restaurantId, tableId, tableName, restaurantName and expiresAt. For /dining/session send the dining token in the Authorization Bearer header instead of the staff JWT. Invalid, closed or expired credentials return 401. The lookup omits the token. Session IDs alone confer no access.

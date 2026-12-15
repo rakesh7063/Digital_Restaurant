@@ -30,3 +30,28 @@ sequenceDiagram
 Restaurant updates use a nested settings upsert. StaffService hashes passwords before opening a transaction. The exported StaffAccounts provider handles credentials, role replacement and revocation inside the same transaction as the profile write. Staff reads select only display data and role names.
 
 Menu writes connect categories with the tenant and category UUID together. Prices go directly from validated strings to Prisma Decimal and back to fixed-scale strings. Each list fetches one extra row for hasMore.
+
+## Dining check-in
+```mermaid
+sequenceDiagram
+ participant Browser
+ participant API
+ participant DB
+ Browser->>API: Preview QR code
+ API->>DB: Resolve enabled table and occupancy
+ API-->>Browser: Restaurant, table and availability
+ Browser->>API: Confirm check-in
+ API->>DB: Lock enabled table by QR code
+ API->>DB: Retire expired session and check occupancy
+ alt available
+ API->>DB: Store credential digest and commit
+ API-->>Browser: Return token and deadline
+ else occupied
+ API-->>Browser: 409
+ end
+ Browser->>API: Present dining bearer
+ API->>DB: Verify digest, deadline, closure and enabled table
+ API-->>Browser: Dining context or 401
+```
+
+Table edits and rotation acquire the same table row lock as check-in. Closing by session UUID avoids ending a new party's session with a stale request. Occupancy is derived from enabled, closedAt and expiresAt. No scheduled cleanup is required for availability.

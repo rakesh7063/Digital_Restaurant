@@ -7,6 +7,7 @@ import { Logger, LoggerModule } from 'nestjs-pino';
 import { RestaurantModule } from './modules/restaurant';
 import { StaffModule } from './modules/staff';
 import { MenuModule } from './modules/menu';
+import { TableModule } from './modules/table';
 import { AuthModule } from './modules/auth';
 import { HealthModule } from './modules/health';
 import { Errors } from './common/errors';
@@ -29,6 +30,7 @@ export async function createApp(env: Environment) {
       module: AppModule,
       imports: [
         AuthModule.register(env),
+        TableModule.register(env.APP_BASE_URL),
         LoggerModule.forRoot({
           pinoHttp: {
             level: env.LOG_LEVEL,

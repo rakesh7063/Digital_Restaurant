@@ -14,3 +14,12 @@ QR ordering, kitchen and billing remain planned in PRD.md.
 3. POST /api/v1/menu/categories with `{"name":"Breakfast"}`. Copy the category id.
 4. POST /api/v1/menu/items with `{"name":"Masala Dosa","categoryId":"REPLACE_WITH_UUID","price":"125.50"}`. Verify GET /api/v1/menu/items, then PATCH the item with `{"available":false}`.
 5. Confirm the second owner sees a separate menu. As the first owner PATCH /api/v1/staff/{id} with `{"active":false}` and confirm the manager token now returns 401.
+
+## Day 4 table check-in
+1. Authorize an owner or manager in Swagger. POST /api/v1/tables with `{"name":"Garden 1","capacity":4}`.
+2. Copy its id into GET /api/v1/tables/{id}/qr. Open the returned url in a new tab. Use GET /api/v1/tables/{id}/qr.png for the printed version.
+3. Confirm the restaurant and table and press **Start dining**. Reload that same tab to see the original session. In Swagger, GET /api/v1/tables/{id} should report OCCUPIED.
+4. Copy session.id into POST /api/v1/tables/sessions/{sessionId}/close. The table should return to AVAILABLE. Reload the diner tab to check in again.
+5. Rotate the QR to invalidate the previous printout. Fetch a new PNG before scanning again.
+
+The default APP_BASE_URL is http://localhost:8080, which works on the host computer. For a phone, set APP_BASE_URL in the root .env to a trusted origin reachable from that phone, recreate the API with `docker compose up -d --wait api` and fetch the QR again. Use HTTPS for real diners. The scan page handles check-in only. The customer menu and cart are scheduled for Day 5.
