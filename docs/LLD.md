@@ -1,0 +1,6 @@
+# Request lifecycle
+Bootstrap validates environment fields, creates Nest and registers shutdown hooks. Pino generates a UUID per request. The global pipe transforms DTOs and rejects undeclared properties. The exception filter maps errors to a status, message and request ID.
+
+HealthModule imports DatabaseModule and TerminusModule. A single Prisma client connects lazily and disconnects on shutdown. Readiness races SELECT 1 against three seconds. A timeout fails the probe but does not cancel the SQL statement.
+
+Future write services should own transaction boundaries, pass a transaction client through exported operations and emit events only after the transaction resolves. Compare expected versions on contested transitions.
