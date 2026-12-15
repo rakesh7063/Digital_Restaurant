@@ -28,3 +28,17 @@ Added the identity migration with seven seeded role names, globally unique lower
 
 ## Next milestone
 Day 3 covers restaurant, staff and menu management. No public staff registration or management endpoints were added.
+
+# 2026-12-15 | Day 3
+Implemented restaurant name and time zone updates, managed staff profiles and operational role assignments, account deactivation and password resets, menu categories, items, exact decimal pricing and availability. List endpoints support pagination. The management migration adds composite tenant foreign keys and price constraints.
+
+Owners manage staff and the restaurant. Managers can view the roster and maintain menus. Authenticated staff can read the restaurant and menu. The roster covers managed profiles. Accounts are deactivated instead of deleted. The public QR menu remains scheduled for Day 5.
+
+## Local verification
+- Build, ESLint and strict TypeScript checks passed.
+- 14 unit and architecture tests and 24 integration tests passed. Management tests cover both tenant directions, access levels, transaction outcomes, a stale password login, exact prices, input validation, category reassignment and deletion restrictions.
+- Docker Compose upgraded both services to a healthy state. OpenAPI lists 16 management operations. Readiness returned 200 and anonymous restaurant, staff and menu requests returned 401.
+- All three migrations applied to isolated PostgreSQL 17. Prisma reported current migration status and no schema drift. Hosted CI has not been run.
+
+## Next milestone
+Day 4 covers restaurant tables, QR codes and short-lived dining sessions.

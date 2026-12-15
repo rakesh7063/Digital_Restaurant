@@ -35,3 +35,9 @@ export class AuthModule {
     };
   }
 }
+export {
+  AccountsModule,
+  StaffAccounts,
+  staffRoles,
+  staffIdentity,
+} from './accounts';

@@ -1,0 +1,291 @@
+import { INestApplication } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { hash } from 'argon2';
+import request from 'supertest';
+import { createApp } from '../src/app';
+import { AuthRepository } from '../src/modules/auth/repository';
+import { Database } from '../src/database/database.module';
+import { validate } from '../src/config/env';
+import { fixture } from './fixture';
+
+jest.setTimeout(30000);
+let app: INestApplication;
+let db: Database;
+const a = randomUUID(),
+  b = randomUUID(),
+  password = randomUUID();
+const email = () => randomUUID() + '@example.com';
+let owner: string, foreign: string, manager: string, waiter: string;
+const api = () => request(app.getHttpServer());
+const login = (email: string, secret = password) =>
+  api().post('/api/v1/auth/login').send({ email, password: secret });
+function as(token: string) {
+  const call = (method: 'get' | 'patch' | 'post' | 'delete', path: string) =>
+    api()
+      [method]('/api/v1/' + path)
+      .auth(token, { type: 'bearer' });
+  return {
+    get: (path: string) => call('get', path),
+    post: (path: string) => call('post', path),
+    patch: (path: string) => call('patch', path),
+    delete: (path: string) => call('delete', path),
+  };
+}
+const employee = (role = 'WAITER') => ({
+  email: email(),
+  password,
+  role,
+  displayName: 'Anjana',
+});
+async function category(token: string, name: string = randomUUID()) {
+  return (await as(token).post('menu/categories').send({ name }).expect(201))
+    .body.id as string;
+}
+beforeAll(async () => {
+  app = await createApp(
+    validate({ ...fixture, DATABASE_URL: process.env.DATABASE_URL }),
+  );
+  await app.init();
+  db = app.get(Database);
+  const passwordHash = await hash(password);
+  async function setup(id: string) {
+    const address = email();
+    await db.restaurant.create({
+      data: {
+        id,
+        name: 'Original',
+        users: {
+          create: {
+            email: address,
+            passwordHash,
+            roles: {
+              create: { role: { connect: { name: 'RESTAURANT_OWNER' } } },
+            },
+          },
+        },
+      },
+    });
+    return (await login(address).expect(200)).body.accessToken;
+  }
+  owner = await setup(a);
+  foreign = await setup(b);
+  async function staff(role: string) {
+    const input = employee(role);
+    await as(owner).post('staff').send(input).expect(201);
+    return (await login(input.email).expect(200)).body.accessToken;
+  }
+  manager = await staff('MANAGER');
+  waiter = await staff('WAITER');
+});
+afterAll(async () => {
+  const where = { restaurantId: { in: [a, b] } };
+  if (db)
+    await db.$transaction([
+      db.menuItem.deleteMany({ where }),
+      db.menuCategory.deleteMany({ where }),
+      db.user.deleteMany({ where }),
+      db.restaurantSettings.deleteMany({ where }),
+      db.restaurant.deleteMany({ where: { id: { in: [a, b] } } }),
+    ]);
+  await app?.close();
+});
+test('only owners edit their own restaurant and settings', async () => {
+  await api().get('/api/v1/restaurant').expect(401);
+  await as(waiter)
+    .get('restaurant')
+    .expect(200, { id: a, name: 'Original', timeZone: 'UTC' });
+  await as(manager).patch('restaurant').send({ name: 'Denied' }).expect(403);
+  await as(owner)
+    .patch('restaurant')
+    .send({ restaurantId: b, name: 'Denied' })
+    .expect(400);
+  await as(owner).patch('restaurant').send({ timeZone: 'invalid' }).expect(400);
+  await as(owner)
+    .patch('restaurant')
+    .send({ name: '  Birch  ', timeZone: 'Asia/Kolkata' })
+    .expect(200, { id: a, name: 'Birch', timeZone: 'Asia/Kolkata' });
+  await as(owner)
+    .patch('restaurant')
+    .send({ timeZone: 'UTC' })
+    .expect(200, { id: a, name: 'Birch', timeZone: 'UTC' });
+  await as(foreign)
+    .get('restaurant')
+    .expect(200, { id: b, name: 'Original', timeZone: 'UTC' });
+});
+test('staff roster is paginated, scoped and owner managed', async () => {
+  const page = await as(manager).get('staff?limit=1').expect(200);
+  expect(page.body.hasMore).toBe(true);
+  expect(page.body.items).toHaveLength(1);
+  const id = page.body.items[0].id;
+  await as(waiter).get('staff').expect(403);
+  await as(manager).post('staff').send(employee()).expect(403);
+  await as(manager)
+    .patch('staff/' + id)
+    .send({ active: false })
+    .expect(403);
+  await as(foreign)
+    .get('staff/' + id)
+    .expect(404);
+  await as(foreign)
+    .patch('staff/' + id)
+    .send({ active: false })
+    .expect(404);
+  expect((await as(foreign).get('staff').expect(200)).body.items).toEqual([]);
+  await expect(
+    db.staffProfile.create({
+      data: { userId: id, restaurantId: b, displayName: 'Bad' },
+    }),
+  ).rejects.toMatchObject({ code: 'P2003' });
+});
+test('owner can change role and reset password, disabling revokes sessions permanently', async () => {
+  const input = employee();
+  const { body } = await as(owner).post('staff').send(input).expect(201);
+  const path = 'staff/' + body.id;
+  expect(body).toEqual({
+    id: expect.any(String),
+    email: input.email,
+    roles: ['WAITER'],
+    displayName: 'Anjana',
+    active: true,
+  });
+  await as(owner).post('staff').send(input).expect(409);
+  const initial = (await login(input.email).expect(200)).body;
+  await as(owner)
+    .patch(path)
+    .send({ role: 'MANAGER', displayName: 'Asha' })
+    .expect(200);
+  await as(initial.accessToken).get('staff').expect(200);
+  const next = randomUUID();
+  await as(owner).patch(path).send({ password: next }).expect(200);
+  await as(initial.accessToken).get('auth/me').expect(401);
+  await login(input.email).expect(401);
+  const session = (await login(input.email, next).expect(200)).body;
+  await as(owner).patch(path).send({ active: false }).expect(200);
+  await login(input.email, next).expect(401);
+  await as(owner).patch(path).send({ active: true }).expect(200);
+  await as(session.accessToken).get('auth/me').expect(401);
+  await api()
+    .post('/api/v1/auth/refresh')
+    .send({ refreshToken: session.refreshToken })
+    .expect(401);
+  await login(input.email, next).expect(200);
+  expect((await as(owner).get(path).expect(200)).body.displayName).toBe('Asha');
+});
+test('staff creation rejects privilege escalation and weak passwords', async () => {
+  for (const role of ['SUPER_ADMIN', 'RESTAURANT_OWNER', 'CUSTOMER'])
+    await as(owner).post('staff').send(employee(role)).expect(400);
+  await as(owner)
+    .post('staff')
+    .send({ ...employee(), password: 'short' })
+    .expect(400);
+  const id = (await as(owner).get('auth/me')).body.id;
+  await as(owner)
+    .patch('staff/' + id)
+    .send({ active: false })
+    .expect(403);
+});
+test('managers maintain categories and exact decimal menu prices', async () => {
+  const admin = as(manager);
+  const categoryId = await category(manager, 'Soup');
+  const path = 'menu/categories/' + categoryId;
+  await admin.post('menu/categories').send({ name: 'Soup' }).expect(409);
+  await admin
+    .patch(path)
+    .send({ name: 'Soups' })
+    .expect(200, { id: categoryId, name: 'Soups' });
+  const payload = { categoryId, name: 'Tomato', price: '120.1' };
+  const { body } = await admin.post('menu/items').send(payload).expect(201);
+  expect(body).toEqual({
+    ...payload,
+    price: '120.10',
+    available: true,
+    description: '',
+    id: expect.any(String),
+  });
+  const item = 'menu/items/' + body.id;
+  await admin.delete(path).expect(409);
+  await admin
+    .patch(item)
+    .send({ price: '9999999999.99', available: false })
+    .expect(200);
+  const list = await as(waiter)
+    .get('menu/items?categoryId=' + categoryId)
+    .expect(200);
+  expect(list.body.items).toEqual([
+    { ...body, price: '9999999999.99', available: false },
+  ]);
+  await as(waiter).patch(item).send({ price: '1' }).expect(403);
+  await as(waiter).delete(item).expect(403);
+  await admin
+    .patch(item)
+    .send({ categoryId: await category(owner) })
+    .expect(200);
+  await admin.delete(path).expect(204);
+  await admin.delete(item).expect(204);
+  await admin.get(item).expect(404);
+});
+test('category and item identifiers cannot cross restaurants', async () => {
+  const categoryId = await category(owner, 'Tea'),
+    other = await category(foreign, 'Tea');
+  const data = { categoryId, name: 'Chai', price: '0.01' };
+  const path =
+    'menu/items/' +
+    (await as(owner).post('menu/items').send(data).expect(201)).body.id;
+  const outside = as(foreign);
+  for (const target of [path, 'menu/categories/' + categoryId]) {
+    await outside.get(target).expect(404);
+    await outside.patch(target).send({ name: 'Changed' }).expect(404);
+    await outside.delete(target).expect(404);
+  }
+  await outside.post('menu/items').send(data).expect(404);
+  await as(owner).patch(path).send({ categoryId: other }).expect(404);
+  expect((await as(owner).get(path)).body.categoryId).toBe(categoryId);
+  expect((await outside.get('menu/items')).body.items).toEqual([]);
+  await expect(
+    db.menuItem.create({ data: { ...data, restaurantId: b } }),
+  ).rejects.toMatchObject({ code: 'P2003' });
+});
+test('input validation rejects imprecise prices, empty edits and invalid paging', async () => {
+  const admin = as(owner);
+  const categoryId = await category(owner);
+  for (const price of [
+    0.1,
+    '-1',
+    '0',
+    '0.00',
+    '1.234',
+    '1e2',
+    '10000000000',
+    null,
+  ]) {
+    await admin
+      .post('menu/items')
+      .send({ categoryId, name: 'Invalid', price })
+      .expect(400);
+  }
+  await admin.patch('restaurant').send({}).expect(400);
+  await admin.patch('restaurant').send({ name: null }).expect(400);
+  await admin.get('menu/items?limit=101').expect(400);
+  await admin.get('menu/categories?page=0').expect(400);
+  await admin.post('menu/categories').send({ name: '   ' }).expect(400);
+});
+
+test('a password change between verification and session creation rejects the stale login', async () => {
+  const input = employee('CASHIER');
+  const created = await as(owner).post('staff').send(input).expect(201);
+  const repo = app.get(AuthRepository);
+  const prior = await repo.credentials(input.email);
+  await as(owner)
+    .patch('staff/' + created.body.id)
+    .send({ password: randomUUID() })
+    .expect(200);
+  await expect(
+    repo.create(
+      a,
+      created.body.id,
+      prior!.passwordHash,
+      randomUUID(),
+      new Date(Date.now() + 60000),
+    ),
+  ).rejects.toMatchObject({ status: 401 });
+});

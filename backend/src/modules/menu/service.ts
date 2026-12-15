@@ -1,0 +1,57 @@
+import { Injectable } from '@nestjs/common';
+import { Page, paginate, requireChanges } from '../../common/input';
+import { MenuRepository } from './repository';
+import { ItemQuery, ItemInput, EditItem } from './dto';
+
+function categoryView({ id, name }: { id: string; name: string }) {
+  return { id, name };
+}
+function itemView(row: Awaited<ReturnType<MenuRepository['item']>>) {
+  const { id, name, categoryId, description, available, price } = row;
+  return {
+    id,
+    name,
+    categoryId,
+    description,
+    available,
+    price: price.toFixed(2),
+  };
+}
+@Injectable()
+export class MenuService {
+  constructor(private repo: MenuRepository) {}
+  async categories(tenant: string, page: Page) {
+    return paginate(
+      (await this.repo.categories(tenant, page)).map(categoryView),
+      page,
+    );
+  }
+  async category(tenant: string, id: string) {
+    return categoryView(await this.repo.category(tenant, id));
+  }
+  async addCategory(tenant: string, name: string) {
+    return categoryView(await this.repo.addCategory(tenant, name));
+  }
+  async rename(tenant: string, id: string, name: string) {
+    return categoryView(await this.repo.rename(tenant, id, name));
+  }
+  removeCategory(tenant: string, id: string) {
+    return this.repo.removeCategory(tenant, id);
+  }
+  async items(tenant: string, q: ItemQuery) {
+    return paginate((await this.repo.items(tenant, q)).map(itemView), q);
+  }
+  async item(tenant: string, id: string) {
+    return itemView(await this.repo.item(tenant, id));
+  }
+  async addItem(tenant: string, input: ItemInput) {
+    return itemView(await this.repo.addItem(tenant, input));
+  }
+  async editItem(tenant: string, id: string, input: EditItem) {
+    requireChanges(input);
+    return itemView(await this.repo.editItem(tenant, id, input));
+  }
+  removeItem(tenant: string, id: string) {
+    return this.repo.removeItem(tenant, id);
+  }
+}

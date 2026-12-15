@@ -20,11 +20,20 @@ export class AuthRepository {
   create(
     restaurantId: string,
     userId: string,
+    verifiedHash: string,
     digest: string,
     expiresAt: Date,
   ) {
-    return this.db.refreshToken.create({
-      data: { restaurantId, userId, digest, expiresAt },
+    return this.db.$transaction(async (tx) => {
+      // Serialize issuance with password resets and deactivation after Argon2 verification.
+      const matches = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "User"
+ WHERE id = ${userId}::uuid AND "restaurantId" = ${restaurantId}::uuid
+ AND active AND "passwordHash" = ${verifiedHash} FOR UPDATE`;
+      if (matches.length !== 1)
+        throw new UnauthorizedException('Invalid credentials');
+      return tx.refreshToken.create({
+        data: { restaurantId, userId, digest, expiresAt },
+      });
     });
   }
   activeSession(restaurantId: string, userId: string, id: string) {

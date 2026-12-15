@@ -1,0 +1,98 @@
+import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { Database } from '../../database/database.module';
+import { Page, windowFor } from '../../common/input';
+import { ItemQuery, ItemInput, EditItem } from './dto';
+
+const category = { id: true, name: true };
+const item = {
+  ...category,
+  categoryId: true,
+  available: true,
+  price: true,
+  description: true,
+};
+const key = (restaurantId: string, id: string) => ({
+  restaurantId_id: { restaurantId, id },
+});
+const orderBy = [{ name: 'asc' as const }, { id: 'asc' as const }];
+@Injectable()
+export class MenuRepository {
+  constructor(private db: Database) {}
+  categories(restaurantId: string, page: Page) {
+    return this.db.menuCategory.findMany({
+      where: { restaurantId },
+      select: category,
+      orderBy,
+      ...windowFor(page),
+    });
+  }
+  category(restaurantId: string, id: string) {
+    return this.db.menuCategory.findUniqueOrThrow({
+      where: key(restaurantId, id),
+      select: category,
+    });
+  }
+  addCategory(restaurantId: string, name: string) {
+    return this.db.menuCategory.create({
+      data: { restaurantId, name },
+      select: category,
+    });
+  }
+  rename(restaurantId: string, id: string, name: string) {
+    return this.db.menuCategory.update({
+      where: key(restaurantId, id),
+      data: { name },
+      select: category,
+    });
+  }
+  async removeCategory(restaurantId: string, id: string) {
+    await this.db.menuCategory.delete({ where: key(restaurantId, id) });
+  }
+  items(restaurantId: string, q: ItemQuery) {
+    return this.db.menuItem.findMany({
+      where: { restaurantId, categoryId: q.categoryId },
+      orderBy,
+      select: item,
+      ...windowFor(q),
+    });
+  }
+  item(restaurantId: string, id: string) {
+    return this.db.menuItem.findUniqueOrThrow({
+      where: key(restaurantId, id),
+      select: item,
+    });
+  }
+  addItem(restaurantId: string, input: ItemInput) {
+    const { categoryId, name, description, available, price } = input;
+    return this.db.menuItem.create({
+      data: {
+        category: { connect: key(restaurantId, categoryId) },
+        name,
+        description,
+        available,
+        price: new Prisma.Decimal(price),
+      },
+      select: item,
+    });
+  }
+  editItem(restaurantId: string, id: string, input: EditItem) {
+    const { categoryId, name, description, available, price } = input;
+    return this.db.menuItem.update({
+      where: key(restaurantId, id),
+      data: {
+        category: categoryId
+          ? { connect: key(restaurantId, categoryId) }
+          : undefined,
+        name,
+        description,
+        available,
+        price: price === undefined ? undefined : new Prisma.Decimal(price),
+      },
+      select: item,
+    });
+  }
+  async removeItem(restaurantId: string, id: string) {
+    await this.db.menuItem.delete({ where: key(restaurantId, id) });
+  }
+}

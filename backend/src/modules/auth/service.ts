@@ -58,6 +58,7 @@ export class AuthService {
     const session = await this.repo.create(
       user.restaurantId,
       user.id,
+      user.passwordHash,
       this.digest(token),
       new Date(Date.now() + 1000 * seconds(this.env.JWT_REFRESH_EXPIRY)),
     );

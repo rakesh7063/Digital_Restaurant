@@ -7,3 +7,10 @@
 6. The automated integration suite creates and removes separate fixtures. It simulates failed SQL readiness and tests simultaneous refresh calls.
 
 QR ordering, kitchen and billing remain planned in PRD.md.
+
+## Day 3 management walkthrough
+1. Authorize the first owner again in Swagger. PATCH /api/v1/restaurant with `{"name":"Birch Cafe","timeZone":"Asia/Kolkata"}`.
+2. POST /api/v1/staff with a unique email, displayName, a private random password of at least 12 characters and role MANAGER. Save the returned id. Log in as the manager and authorize that token.
+3. POST /api/v1/menu/categories with `{"name":"Breakfast"}`. Copy the category id.
+4. POST /api/v1/menu/items with `{"name":"Masala Dosa","categoryId":"REPLACE_WITH_UUID","price":"125.50"}`. Verify GET /api/v1/menu/items, then PATCH the item with `{"available":false}`.
+5. Confirm the second owner sees a separate menu. As the first owner PATCH /api/v1/staff/{id} with `{"active":false}` and confirm the manager token now returns 401.

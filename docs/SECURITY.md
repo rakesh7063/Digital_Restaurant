@@ -11,3 +11,8 @@ Access tokens default to 15 minutes with a 24-hour configuration ceiling. Refres
 Use separate random JWT_ACCESS_SECRET and JWT_REFRESH_SECRET values of at least 32 characters. Changing the first invalidates issued access tokens. Changing the second disables refresh of existing sessions. Do not transmit credentials in URLs or store them in logs.
 
 Limits are per source IP, per endpoint and per application process. Login allows 10 attempts per minute and refresh 30. Behind a proxy configure trusted hops and ingress rate limits before public deployment. Use HTTPS, separate migration and runtime database roles, private networking, protected secrets and NODE_ENV=production. The local Compose bootstrap database user is intended for development.
+
+## Management permissions
+Owners can change restaurant details and maintain staff. Managers can read the roster and manage menus. All authenticated staff can read restaurant details and the internal menu. No public menu is exposed yet.
+
+Staff assignment is restricted to four operational roles. Neither self-management nor elevation to owner or platform roles is allowed. Login locks the account and rechecks the verified password hash and active flag when creating a session. This coordinates issuance with transactional password resets and deactivation. Re-enabling an account does not revive revoked sessions.

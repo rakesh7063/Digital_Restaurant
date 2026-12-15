@@ -25,3 +25,8 @@ sequenceDiagram
  Client->>Auth: Logout
  Auth->>DB: Revoke current session
 ```
+
+## Day 3 write paths
+Restaurant updates use a nested settings upsert. StaffService hashes passwords before opening a transaction. The exported StaffAccounts provider handles credentials, role replacement and revocation inside the same transaction as the profile write. Staff reads select only display data and role names.
+
+Menu writes connect categories with the tenant and category UUID together. Prices go directly from validated strings to Prisma Decimal and back to fixed-scale strings. Each list fetches one extra row for hasMore.

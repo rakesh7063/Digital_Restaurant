@@ -4,12 +4,23 @@ import { NestFactory } from '@nestjs/core';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Logger, LoggerModule } from 'nestjs-pino';
+import { RestaurantModule } from './modules/restaurant';
+import { StaffModule } from './modules/staff';
+import { MenuModule } from './modules/menu';
 import { AuthModule } from './modules/auth';
 import { HealthModule } from './modules/health';
 import { Errors } from './common/errors';
 import { Environment } from './config/env';
 
-@Module({ imports: [HealthModule, EventEmitterModule.forRoot()] })
+@Module({
+  imports: [
+    RestaurantModule,
+    StaffModule,
+    MenuModule,
+    HealthModule,
+    EventEmitterModule.forRoot(),
+  ],
+})
 class AppModule {}
 
 export async function createApp(env: Environment) {

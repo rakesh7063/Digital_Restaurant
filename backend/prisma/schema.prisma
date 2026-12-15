@@ -8,12 +8,13 @@ datasource db {
 }
 
 model Restaurant {
-  users     User[]
-  id        String              @id @default(uuid()) @db.Uuid
-  name      String              @db.VarChar(150)
-  createdAt DateTime            @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime            @updatedAt @db.Timestamptz(3)
-  settings  RestaurantSettings?
+  categories MenuCategory[]
+  users      User[]
+  id         String              @id @default(uuid()) @db.Uuid
+  name       String              @db.VarChar(150)
+  createdAt  DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime            @updatedAt @db.Timestamptz(3)
+  settings   RestaurantSettings?
 }
 
 model RestaurantSettings {
@@ -44,6 +45,7 @@ model Role {
 }
 
 model User {
+  profile      StaffProfile?
   id           String         @id @default(uuid()) @db.Uuid
   createdAt    DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime       @updatedAt @db.Timestamptz(3)
@@ -85,4 +87,46 @@ model RefreshToken {
 
   @@index([restaurantId, userId])
   @@index([expiresAt])
+}
+
+model StaffProfile {
+  id           String   @id @default(uuid()) @db.Uuid
+  restaurantId String   @db.Uuid
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+  userId       String   @db.Uuid
+  user         User     @relation(fields: [restaurantId, userId], references: [restaurantId, id], onDelete: Cascade)
+  displayName  String   @db.VarChar(100)
+
+  @@unique([restaurantId, userId])
+}
+
+model MenuCategory {
+  id           String     @id @default(uuid()) @db.Uuid
+  restaurantId String     @db.Uuid
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  name         String     @db.VarChar(100)
+  items        MenuItem[]
+
+  @@unique([restaurantId, id])
+  @@unique([restaurantId, name])
+}
+
+model MenuItem {
+  id           String       @id @default(uuid()) @db.Uuid
+  restaurantId String       @db.Uuid
+  createdAt    DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime     @updatedAt @db.Timestamptz(3)
+  categoryId   String       @db.Uuid
+  category     MenuCategory @relation(fields: [restaurantId, categoryId], references: [restaurantId, id], onDelete: Restrict)
+  name         String       @db.VarChar(100)
+  description  String       @default("") @db.VarChar(500)
+  price        Decimal      @db.Decimal(12, 2)
+  available    Boolean      @default(true)
+
+  @@unique([restaurantId, id])
+  @@unique([restaurantId, categoryId, name])
+  @@index([restaurantId, name, id])
 }
