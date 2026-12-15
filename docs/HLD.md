@@ -1,5 +1,5 @@
 # System design
-One stateless HTTP application owns one PostgreSQL schema. Day 1 implements the solid path. Dotted connections describe future work.
+One stateless HTTP application owns one PostgreSQL schema. Day 2 adds staff authentication with revocable database sessions to the solid path. Dotted connections describe future work.
 ```mermaid
 flowchart LR
   HTTP --> NestJS --> Prisma --> PostgreSQL

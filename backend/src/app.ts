@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Logger, LoggerModule } from 'nestjs-pino';
+import { AuthModule } from './modules/auth';
 import { HealthModule } from './modules/health';
 import { Errors } from './common/errors';
 import { Environment } from './config/env';
@@ -16,6 +17,7 @@ export async function createApp(env: Environment) {
     {
       module: AppModule,
       imports: [
+        AuthModule.register(env),
         LoggerModule.forRoot({
           pinoHttp: {
             level: env.LOG_LEVEL,
@@ -52,6 +54,7 @@ export async function createApp(env: Environment) {
   if (env.NODE_ENV === 'development') {
     const spec = new DocumentBuilder()
       .setTitle('Restaurant API')
+      .addBearerAuth()
       .setVersion('1')
       .build();
     SwaggerModule.setup(

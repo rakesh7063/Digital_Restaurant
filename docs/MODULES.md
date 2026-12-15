@@ -1,5 +1,5 @@
 # Feature boundaries
-Health is the only implemented feature. The graph shows planned dependencies on exported services. Notification subscribes to committed events. Reporting will consume tenant-filtered summaries.
+Auth and Health are implemented. Auth exports decorators through its public entry point and owns identity persistence. Health opts out of authentication explicitly. The graph shows planned dependencies on exported services. Notification subscribes to committed events. Reporting will consume tenant-filtered summaries.
 ```mermaid
 flowchart TD
  Auth --> Staff --> Restaurant

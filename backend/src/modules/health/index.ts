@@ -8,6 +8,8 @@ import {
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Database, DatabaseModule } from '../../database/database.module';
 
+import { Public } from '../auth';
+@Public()
 @ApiTags('Health')
 @Controller('health')
 class HealthController {

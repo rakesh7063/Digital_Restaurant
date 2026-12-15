@@ -14,3 +14,17 @@ The repository was empty. No Java backend or prior commits were present. Impleme
 ## Next milestone
 Day 2 remains pending. Add identity and role migrations, password hashing, Passport JWT guards, decorators, hashed single-use refresh credentials, logout, rate limits and negative cross-tenant HTTP tests. No Day 2 implementation is included.
 Both standard Compose containers healthy. API runs as UID 1000. Both probes and both documentation routes returned 200 on port 8080. PostgreSQL has no published port.
+
+# 2026-12-15 | Day 2
+Added the identity migration with seven seeded role names, globally unique lowercase staff emails, one restaurant per account and composite ownership constraints. AuthModule handles Argon2id login, Passport access JWTs, single-use refresh rotation with a fixed session deadline, per-session logout, role checks and verified tenant context. Authenticated profile responses omit internal fields.
+
+## Local verification
+- Node 24 build, ESLint and strict type checks passed.
+- 12 unit and architecture tests and 16 PostgreSQL integration tests passed. Coverage includes two restaurants, forged tenant claims, concurrent rotation, logout, immediate role changes, cross-tenant constraints, disabled users and rate limiting.
+- Both migrations applied to an isolated PostgreSQL 17 database. Prisma status was current with no schema drift. The development-only owner generator ran successfully there.
+- Production npm audit reported zero vulnerabilities. Installation reported 18 moderate development dependency findings. Hosted CI was not run.
+- Standard Docker Compose rebuild succeeded. Both containers were healthy, OpenAPI listed five auth routes, readiness returned 200 and anonymous profile access and invalid login returned 401.
+- Per-IP throttling is local to the process. Review trusted proxy handling before public deployment. See docs/SECURITY.md and docs/DEMO_GUIDE.md.
+
+## Next milestone
+Day 3 covers restaurant, staff and menu management. No public staff registration or management endpoints were added.

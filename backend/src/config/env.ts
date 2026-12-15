@@ -1,6 +1,13 @@
 import { z } from 'zod';
 
 const http = z.url({ protocol: /^https?$/ });
+export function seconds(value: string) {
+  return (
+    Number(value.slice(0, -1)) *
+    { s: 1, m: 60, h: 3600, d: 86400 }[value.slice(-1)]!
+  );
+}
+const duration = z.string().regex(/^[1-9]\d*[smhd]$/);
 const schema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']),
@@ -8,8 +15,10 @@ const schema = z
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
     JWT_ACCESS_SECRET: z.string().trim().min(32),
     JWT_REFRESH_SECRET: z.string().trim().min(32),
-    JWT_ACCESS_EXPIRY: z.string().regex(/^[1-9]\d*[smhd]$/),
-    JWT_REFRESH_EXPIRY: z.string().regex(/^[1-9]\d*[smhd]$/),
+    JWT_ACCESS_EXPIRY: duration.refine((v) => seconds(v) <= 86400),
+    JWT_REFRESH_EXPIRY: duration.refine(
+      (v) => seconds(v) >= 2 && seconds(v) <= 31536000,
+    ),
     CORS_ORIGIN: http.refine((value) => URL.parse(value)?.origin === value),
     APP_BASE_URL: http,
     LOG_LEVEL: z.enum([

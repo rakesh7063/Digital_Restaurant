@@ -8,6 +8,7 @@ datasource db {
 }
 
 model Restaurant {
+  users     User[]
   id        String              @id @default(uuid()) @db.Uuid
   name      String              @db.VarChar(150)
   createdAt DateTime            @default(now()) @db.Timestamptz(3)
@@ -22,4 +23,66 @@ model RestaurantSettings {
   timeZone     String     @default("UTC")
   createdAt    DateTime   @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
+}
+
+enum RoleName {
+  SUPER_ADMIN
+  RESTAURANT_OWNER
+  MANAGER
+  WAITER
+  CASHIER
+  KITCHEN_STAFF
+  CUSTOMER
+}
+
+model Role {
+  id        String     @id @default(uuid()) @db.Uuid
+  createdAt DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime   @updatedAt @db.Timestamptz(3)
+  name      RoleName   @unique
+  users     UserRole[]
+}
+
+model User {
+  id           String         @id @default(uuid()) @db.Uuid
+  createdAt    DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime       @updatedAt @db.Timestamptz(3)
+  restaurantId String         @db.Uuid
+  restaurant   Restaurant     @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  email        String         @unique @db.VarChar(254)
+  passwordHash String
+  active       Boolean        @default(true)
+  roles        UserRole[]
+  sessions     RefreshToken[]
+
+  @@unique([restaurantId, id])
+}
+
+model UserRole {
+  id           String   @id @default(uuid()) @db.Uuid
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+  restaurantId String   @db.Uuid
+  userId       String   @db.Uuid
+  roleId       String   @db.Uuid
+  user         User     @relation(fields: [restaurantId, userId], references: [restaurantId, id], onDelete: Cascade)
+  role         Role     @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@unique([restaurantId, userId, roleId])
+  @@index([roleId])
+}
+
+model RefreshToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @db.Timestamptz(3)
+  restaurantId String    @db.Uuid
+  userId       String    @db.Uuid
+  user         User      @relation(fields: [restaurantId, userId], references: [restaurantId, id], onDelete: Cascade)
+  digest       String    @unique @db.Char(64)
+  expiresAt    DateTime  @db.Timestamptz(3)
+  revokedAt    DateTime? @db.Timestamptz(3)
+
+  @@index([restaurantId, userId])
+  @@index([expiresAt])
 }
