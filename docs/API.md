@@ -58,7 +58,7 @@ All paths use /api/v1. Table operations require staff bearer authentication. Own
 | DELETE | /tables/{id} | Delete unused table, 409 if it has session history |
 | GET | /tables/{id}/qr | Return url and image as PNG data URI |
 | GET | /tables/{id}/qr.png | Download printable PNG |
-| POST | /tables/{id}/qr/rotate | Replace code and revoke current session, then fetch new PNG |
+| POST | /tables/{id}/qr/rotate | Replace code and revoke current session, then fetch new PNG. Blocked by unsettled orders |
 | POST | /tables/sessions/{sessionId}/close | End one live session, returns 204 |
 | GET | /dining/scan | Public confirmation page opened by QR |
 | POST | /dining/preview | Public restaurant and table names, capacity and availability |
@@ -84,3 +84,29 @@ Menu returns restaurantName, tableName, available (table availability) and nonem
 Cart operations return 200 with items, count and subtotal. The path id is the menu item UUID. PUT replaces quantity with an integer from 1 through 99. DELETE removes a line or clears all lines. Count includes all selected units. Sold-out lines contribute zero and remain removable. The API returns decimal strings for unitPrice, lineTotal and subtotal. Totals exclude taxes and payments.
 
 Invalid input returns 400. Missing or expired dining credentials return 401. Unknown or foreign dishes return 404 on PUT and unavailable items return 409. The client cannot supply tenant, session or price fields in the request body.
+
+## Ordering and service
+All endpoints below use /api/v1. Operational staff actions also allow owners and managers. Unknown and out-of-scope IDs return 404. Invalid transitions and stale quotes return 409.
+
+| Method and route | Access | Behavior |
+|---|---|---|
+| POST /dining/orders | Dining | Submit requestId (new UUID) and quote from a nonempty cart. Repeat the same pair on retry. |
+| GET /dining/orders, /dining/orders/{id} | Dining | Current session orders only |
+| GET /orders, /orders/{id} | Waiter, cashier | Active orders or one tenant order |
+| POST /orders/{id}/confirm or /reject | Waiter | Confirm a pending order into a ticket or decline it |
+| GET /kitchen/tickets | Kitchen staff | Confirmed, preparing and ready tickets |
+| POST /kitchen/tickets/{id}/start or /ready | Kitchen staff | Begin cooking or mark ready |
+| POST /orders/{id}/serve | Waiter | Mark a ready order served |
+| GET, POST /dining/requests | Dining | List open requests or send kind WAITER, WATER or BILL |
+| GET /requests, POST /requests/{id}/resolve | Waiter, cashier | Handle open service requests |
+| GET /notifications | Authenticated staff | Latest 30 restaurant activity records |
+| POST /bills | Cashier | Issue the session bill with sessionId |
+| GET /bills, /bills/{id} | Waiter, cashier | Unpaid bills or one receipt |
+| GET /dining/bills | Dining | Current session bill and payment status |
+| POST /payments | Cashier | Record billId, method CASH, CARD or UPI and amount as a two-place decimal string |
+| GET /payments | Cashier | Paginated payment history |
+| GET /reports/sales | Owner, manager | Inclusive UTC from and to dates in YYYY-MM-DD, up to 366 days |
+| GET /reports/audit | Owner, manager | Latest 100 tenant activity records |
+| GET, POST /admin/restaurants | SUPER_ADMIN only | Directory or provision name, email and password for a new restaurant and owner |
+
+Connect Socket.IO to the /updates namespace using auth.staffToken or auth.diningToken. The server assigns the room. The changed event carries no private data. Refresh the authorized REST view on receipt. The clients also poll active views every ten seconds.

@@ -15,6 +15,7 @@ export class TableModule {
   static register(base: string): DynamicModule {
     return {
       module: TableModule,
+      global: true,
       imports: [
         DatabaseModule,
         ThrottlerModule.forRoot([{ ttl: 60000, limit: 60 }]),

@@ -28,6 +28,7 @@ import {
 import { DiningService } from './service';
 import { CartRepository } from './repository';
 
+export { DiningService };
 class Quantity {
   @ApiProperty({ minimum: 1, maximum: 99, example: 1 })
   @IsInt()
@@ -86,6 +87,8 @@ export class DiningModule {
   static register(base: string): DynamicModule {
     return {
       module: DiningModule,
+      global: true,
+      exports: [DiningService],
       imports: [
         MenuModule,
         TableModule.register(base),

@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Table menu</title>
     <link rel="stylesheet" href="/api/v1/dining/menu.css" />
+    <script defer src="/socket.io/socket.io.js"></script>
     <script defer src="/api/v1/dining/menu.js"></script>
   </head>
   <body>
@@ -33,6 +34,17 @@
         <div id="status" role="status">Loading the menu…</div>
       </header>
       <main hidden>
+        <section id="visit" hidden>
+          <div class="top">
+            <h2>At your table</h2>
+            <button id="help">Call waiter</button>
+          </div>
+          <div id="tracking" aria-live="polite"></div>
+          <div class="top">
+            <button id="water">Water please</button
+            ><button id="bill">Request bill</button>
+          </div>
+        </section>
         <div class="tools">
           <label class="search"
             ><svg viewBox="0 0 24 24" aria-hidden="true">
@@ -60,6 +72,7 @@
       </div>
       <p id="note"></p>
       <button id="clear">Clear cart</button>
+      <button id="place">Place order</button>
       <button id="back">Back to menu</button>
     </dialog>
     <p id="alert" role="alert" hidden></p>

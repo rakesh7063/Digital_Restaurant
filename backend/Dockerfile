@@ -14,6 +14,7 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/prisma ./prisma
 COPY --from=build /app/package.json ./
+COPY frontend/staff /frontend/staff
 COPY frontend/dining /frontend/dining
 USER node
 EXPOSE 8080

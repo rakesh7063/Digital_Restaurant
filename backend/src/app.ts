@@ -1,3 +1,13 @@
+import { NotificationModule } from './modules/notification';
+import { OrderModule } from './modules/order';
+import { KitchenModule } from './modules/kitchen';
+import { BillingModule } from './modules/billing';
+import { PaymentModule } from './modules/payment';
+import { ReportingModule } from './modules/reporting';
+import { AdminModule } from './modules/admin';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { Response, Request } from 'express';
 import { randomUUID } from 'node:crypto';
 import { Module, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -15,6 +25,13 @@ import { Environment } from './config/env';
 
 @Module({
   imports: [
+    NotificationModule,
+    OrderModule,
+    KitchenModule,
+    BillingModule,
+    PaymentModule,
+    ReportingModule,
+    AdminModule,
     RestaurantModule,
     StaffModule,
     MenuModule,
@@ -54,6 +71,28 @@ export async function createApp(env: Environment) {
     { bufferLogs: true, abortOnError: false },
   );
   app.useLogger(app.get(Logger));
+  for (const file of [
+    'index.html',
+    'staff.css',
+    'app.js',
+    'ui.js',
+    'manage.js',
+    'operations.js',
+  ]) {
+    const data = readFileSync(resolve(__dirname, '../../frontend/staff', file));
+    for (const path of file === 'index.html'
+      ? ['/', '/staff']
+      : ['/staff/' + file]) {
+      app.getHttpAdapter().get(path, (_req: Request, res: Response) => {
+        res.setHeader(
+          'Content-Security-Policy',
+          "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+        );
+        res.setHeader('Referrer-Policy', 'no-referrer');
+        res.type(file.split('.').pop()!).send(data);
+      });
+    }
+  }
   app.setGlobalPrefix('api/v1');
   app.enableCors({ origin: env.CORS_ORIGIN, exposedHeaders: ['X-Request-ID'] });
   app.useGlobalPipes(

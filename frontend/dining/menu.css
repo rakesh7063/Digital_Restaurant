@@ -311,3 +311,48 @@ dialog::backdrop {
     padding: 16px;
   }
 }
+
+#visit {
+  margin-top: 20px;
+  border: 1px solid var(--line);
+  border-radius: 19px;
+  padding: 14px;
+  background: #f3f5ea;
+}
+#visit h2 {
+  font-size: 1.45rem;
+}
+#visit button {
+  padding: 0 10px;
+  font-size: 0.85rem;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+#visit #help {
+  background: var(--lime);
+  text-decoration: none;
+}
+.visit-line {
+  border-top: 1px solid #d7dfcf;
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+#place {
+  width: 100%;
+  background: var(--ink);
+  color: white;
+  min-height: 52px;
+  border-radius: 16px;
+}
+#back {
+  background: transparent;
+  color: var(--ink);
+}
+@media (max-width: 420px) {
+  #visit .top {
+    gap: 4px;
+  }
+  #visit button {
+    padding: 0 6px;
+  }
+}

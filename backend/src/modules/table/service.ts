@@ -80,6 +80,14 @@ export class TableService {
       available: table.sessions.length === 0,
     };
   }
+  lock(
+    tx: Prisma.TransactionClient,
+    restaurantId: string,
+    id: string,
+    customer = false,
+  ) {
+    return this.repo.lock(tx, restaurantId, id, customer);
+  }
   withSession<T>(
     context: DiningContext,
     work: (tx: Prisma.TransactionClient) => Promise<T>,

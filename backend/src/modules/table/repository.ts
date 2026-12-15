@@ -13,13 +13,17 @@ const key = (restaurantId: string, id: string) => ({
   restaurantId_id: { restaurantId, id },
 });
 const live = () => ({ closedAt: null, expiresAt: { gt: new Date() } });
+const occupied = () => ({
+  closedAt: null,
+  OR: [{ unsettled: true }, { expiresAt: { gt: new Date() } }],
+});
 const fields = () =>
   ({
     id: true,
     name: true,
     capacity: true,
     enabled: true,
-    sessions: { where: live(), select: { id: true, expiresAt: true } },
+    sessions: { where: occupied(), select: { id: true, expiresAt: true } },
   }) as const;
 const context = {
   id: true,
@@ -79,10 +83,22 @@ export class TableRepository {
       });
       if (enabled === false || qrCode) {
         await tx.tableSession.updateMany({
-          where: { restaurantId, tableId: id, closedAt: null },
+          where: {
+            restaurantId,
+            tableId: id,
+            closedAt: null,
+            unsettled: false,
+          },
           data: { closedAt: new Date() },
         });
       }
+      if (
+        (enabled === false || qrCode) &&
+        (await tx.tableSession.count({
+          where: { restaurantId, tableId: id, unsettled: true },
+        }))
+      )
+        throw new ConflictException('Settle open orders first');
       return tx.restaurantTable.findUniqueOrThrow({
         where: key(restaurantId, id),
         select: fields(),
@@ -92,7 +108,10 @@ export class TableRepository {
   preview(qrCode: string) {
     return this.db.restaurantTable.findUniqueOrThrow({
       where: { qrCode, enabled: true },
-      select: { ...context, sessions: { where: live(), select: { id: true } } },
+      select: {
+        ...context,
+        sessions: { where: occupied(), select: { id: true } },
+      },
     });
   }
   start(qrCode: string, digest: string, lifetimeMs: number) {
@@ -108,7 +127,7 @@ export class TableRepository {
       const open = { restaurantId, tableId, closedAt: null };
       // Expiry is enforced on reads. Retire stale rows before claiming the unique slot.
       await tx.tableSession.updateMany({
-        where: { ...open, expiresAt: { lte: now } },
+        where: { ...open, unsettled: false, expiresAt: { lte: now } },
         data: { closedAt: now },
       });
       if (
@@ -132,27 +151,43 @@ export class TableRepository {
       select: sessionFields,
     });
   }
+  async lock(
+    tx: Prisma.TransactionClient,
+    restaurantId: string,
+    sessionId: string,
+    customer: boolean,
+  ) {
+    const rows = await tx.$queryRaw<
+      { expiresAt: Date; closedAt: Date | null }[]
+    >`SELECT "expiresAt","closedAt" FROM "TableSession" WHERE "restaurantId"=${restaurantId}::uuid AND id=${sessionId}::uuid FOR UPDATE`;
+    if (!rows[0]) throw new NotFoundException();
+    if (customer && (rows[0].closedAt || rows[0].expiresAt <= new Date()))
+      throw new UnauthorizedException();
+  }
   withSession<T>(
     restaurantId: string,
     sessionId: string,
     work: (tx: Prisma.TransactionClient) => Promise<T>,
   ) {
     return this.db.$transaction(async (tx) => {
-      const rows = await tx.$queryRaw<
-        { expiresAt: Date }[]
-      >`SELECT "expiresAt" FROM "TableSession"
-       WHERE "restaurantId"=${restaurantId}::uuid AND id=${sessionId}::uuid AND "closedAt" IS NULL FOR UPDATE`;
-      if (!rows[0] || rows[0].expiresAt <= new Date())
-        throw new UnauthorizedException();
+      await this.lock(tx, restaurantId, sessionId, true);
       return work(tx);
     });
   }
   async close(restaurantId: string, id: string) {
     const result = await this.db.tableSession.updateMany({
-      where: { restaurantId, id, ...live() },
+      where: { restaurantId, id, unsettled: false, ...live() },
       data: { closedAt: new Date() },
     });
-    if (result.count !== 1) throw new NotFoundException();
+    if (result.count !== 1) {
+      if (
+        await this.db.tableSession.count({
+          where: { restaurantId, id, unsettled: true },
+        })
+      )
+        throw new ConflictException('Settle open orders first');
+      throw new NotFoundException();
+    }
   }
 }
 const sessionFields = {

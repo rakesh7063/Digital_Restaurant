@@ -1,9 +1,22 @@
-# System design
-One stateless HTTP application owns one PostgreSQL schema. Authenticated requests use revocable sessions to access restaurant, staff and menu features. Dotted connections describe future work.
+# Restaurant MVP architecture
+One Node 24 NestJS process serves two browser clients, a versioned HTTP API and Socket.IO. PostgreSQL stores identities, tenant configuration, table sessions, carts, orders, bills and audit history. No external message broker or payment service is required.
+
 ```mermaid
 flowchart LR
-  HTTP --> NestJS --> Prisma --> PostgreSQL
-  NestJS --> Features --> Prisma
-  Features -.-> EventEmitter -.-> SocketIO
+  Guest[QR diner] --> HTTP
+  Staff[Staff browser] --> HTTP
+  subgraph NestJS
+    HTTP --> Guards
+    Guards --> Features
+    Features --> Prisma
+    Features --> Events[After-commit events]
+    Events --> SocketIO
+  end
+  Prisma --> PostgreSQL
+  SocketIO --> Guest
+  SocketIO --> Staff
 ```
-Liveness checks process responsiveness. Readiness checks SQL availability. No broker or independent services.
+
+Staff Passport JWTs and opaque guest credentials are distinct. The server resolves tenant and room membership. Socket messages prompt authenticated REST reads. Polling handles unavailable connections and missed events. This design targets one application replica. Event delivery and rate limits are process-local.
+
+Liveness checks the HTTP process. Readiness checks PostgreSQL. The production image runs as the node user. Development exposes Swagger and the local database remains private by default.

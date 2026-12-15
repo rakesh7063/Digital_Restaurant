@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import { Injectable, ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { MenuService } from '../menu';
 import { TableService, DiningContext } from '../table';
@@ -21,7 +22,10 @@ function summary(rows: Awaited<ReturnType<CartRepository['lines']>>) {
       lineTotal: total.toFixed(2),
     };
   });
-  return { items, count, subtotal: subtotal.toFixed(2) };
+  const quote = items.length
+    ? createHash('sha256').update(JSON.stringify(items)).digest('hex')
+    : undefined;
+  return { items, count, subtotal: subtotal.toFixed(2), quote };
 }
 @Injectable()
 export class DiningService {
@@ -37,11 +41,37 @@ export class DiningService {
   private read(tx: Prisma.TransactionClient, session: DiningContext) {
     return this.cart.lines(tx, session).then(summary);
   }
+  async checkout(
+    tx: Prisma.TransactionClient,
+    session: DiningContext,
+    quote: string,
+  ) {
+    const before = await this.read(tx, session);
+    if (!before.items.length || quote !== before.quote)
+      throw new ConflictException('Review the updated cart');
+    for (const id of before.items.map((i) => i.menuItemId).sort())
+      await this.menu.requireAvailable(tx, session.restaurantId, id);
+    const locked = await this.read(tx, session);
+    if (locked.quote !== quote) throw new ConflictException('Prices changed');
+    await this.cart.remove(tx, session);
+    return locked;
+  }
   current(session: DiningContext) {
     return this.tables.withSession(session, (tx) => this.read(tx, session));
   }
   set(session: DiningContext, id: string, quantity: number) {
     return this.tables.withSession(session, async (tx) => {
+      if (
+        await tx.bill.findUnique({
+          where: {
+            restaurantId_sessionId: {
+              restaurantId: session.restaurantId,
+              sessionId: session.sessionId,
+            },
+          },
+        })
+      )
+        throw new ConflictException('Bill already issued');
       await this.menu.requireAvailable(tx, session.restaurantId, id);
       await this.cart.set(tx, session, id, quantity);
       return this.read(tx, session);

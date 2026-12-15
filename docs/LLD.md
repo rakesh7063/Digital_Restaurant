@@ -54,9 +54,25 @@ sequenceDiagram
  API-->>Browser: Dining context or 401
 ```
 
-Table edits and rotation acquire the same table row lock as check-in. Closing by session UUID avoids ending a new party's session with a stale request. Occupancy is derived from enabled, closedAt and expiresAt. No scheduled cleanup is required for availability.
+Table edits and rotation acquire the same table row lock as check-in. Closing by session UUID avoids ending a new party's session with a stale request. Occupancy is derived from enabled, closedAt, unsettled and expiresAt. No scheduled cleanup is required for availability.
 
 ## Customer menu and cart
 The scan page posts the fragment code to DiningModule, which obtains a validated restaurant from TableModule and loads its catalog through MenuModule. Category filtering and search run in the browser. The session token remains in sessionStorage.
 
-Each cart operation locks the live session and rechecks its deadline and closure. PUT takes a shared lock on the tenant's menu item before updating quantity. The response reads current prices inside the transaction and uses Prisma Decimal for multiplication and addition. The browser refreshes menu and cart on tab return and cart review. Day 6 must check prices and availability again before accepting an order.
+Each cart operation locks the live session and rechecks its deadline and closure. PUT takes a shared lock on the tenant's menu item before updating quantity. The response reads current prices inside the transaction and uses Prisma Decimal for multiplication and addition. The browser refreshes menu and cart on tab return and cart review. Order submission checks prices and availability again before accepting an order.
+
+## Operational consistency
+```mermaid
+stateDiagram-v2
+ [*] --> PENDING
+ PENDING --> REJECTED
+ PENDING --> CONFIRMED
+ CONFIRMED --> PREPARING
+ PREPARING --> READY
+ READY --> SERVED
+```
+The cart quote is a fingerprint of the reviewed lines. Checkout locks the session, checks retries, takes shared menu locks in UUID order and recomputes the fingerprint. Order, line snapshots, cart clearing, unsettled flag and audit entries commit together. Transitions compare the prior status in the database and reject stale actions.
+
+Bill issue locks the same session. It rejects unfinished orders, ignores declined orders and freezes further submissions. A conditional paidAt update and unique payment key prevent double collection. Staff can still settle an expired check. After payment the party can see its receipt until closure or expiry.
+
+Operations saves the notification and audit row in the write transaction. EventEmitter dispatches only after commit. Socket connections are authenticated on entry and checked again before each refresh signal. REST remains authoritative. Reports use payment time for revenue and dish totals, order creation time for status counts, and current outstanding balances independent of the date filter.

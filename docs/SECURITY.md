@@ -20,9 +20,14 @@ Staff assignment is restricted to four operational roles. Neither self-managemen
 ## Dining credentials
 The printable QR contains a reusable 256-bit random code. It identifies a table and can be reprinted by authorized managers. Anyone with a copy can check in while the table is free. A scan does not prove physical presence. Rotate exposed codes and replace the printed image. Restrict access to QR printouts and backups.
 
-The scan page reads the URL fragment in the browser and sends it in the POST body. The API returns a separate random 256-bit session token after confirmation. Only its SHA-256 digest is stored in PostgreSQL. The browser retains the token in sessionStorage for the current tab. Use HTTPS outside local development. The active session expires after 60 minutes. Rotation, disabling and manual closure revoke access immediately. Re-enabling restores the printed code unless it was rotated.
+The scan page reads the URL fragment in the browser and sends it in the POST body. The API returns a separate random 256-bit session token after confirmation. Only its SHA-256 digest is stored in PostgreSQL. The browser retains the token in sessionStorage for the current tab. Use HTTPS outside local development. The active session expires after 60 minutes. Rotation, disabling and manual closure revoke access immediately. These actions are blocked while the session has unsettled orders. Re-enabling restores the printed code unless it was rotated.
 
 Public preview and session creation use per-IP in-process throttling. Cart routes use RequiresDining and CurrentDining to resolve the live tenant, table and session together. Staff JWTs cannot substitute for dining credentials.
 
 ## Customer cart
 A printed QR is sufficient for browsing and does not authorize cart access. The server derives both tenant and session from the dining credential. Requests never accept prices. The frontend renders menu text using textContent. The scan page restricts scripts, styles and API requests to its own origin.
+
+## Operations and administration
+Dining tokens authorize only the corresponding session. Socket rooms are assigned by the server. The gateway rejects invalid credentials and revalidates membership before sending a refresh event. The browser stores staff credentials per tab and rotates them on expiry. Require HTTPS, protect against script injection and restrict third-party scripts.
+
+SUPER_ADMIN has an explicit platform directory and tenant creation capability. It does not gain a bypass to tenant order, billing or reporting routes. The demo CLI is limited to development and test environments. Never expose it over HTTP. Manual payment records contain no card or bank credentials.

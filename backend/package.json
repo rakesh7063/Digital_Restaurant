@@ -13,7 +13,8 @@
     "test": "jest --runInBand --testRegex=spec.ts$",
     "test:integration": "jest --runInBand --testRegex=integration.ts$",
     "generate": "prisma generate",
-    "migrate": "prisma migrate deploy"
+    "migrate": "prisma migrate deploy",
+    "test:browser": "node test/service.browser.mjs"
   },
   "jest": {
     "testEnvironment": "node",
@@ -28,9 +29,11 @@
     "@nestjs/jwt": "^11.0.2",
     "@nestjs/passport": "^11.0.5",
     "@nestjs/platform-express": "^11.2.13",
+    "@nestjs/platform-socket.io": "^11.2.13",
     "@nestjs/swagger": "^11.4.8",
     "@nestjs/terminus": "^11.1.1",
     "@nestjs/throttler": "^6.8.0",
+    "@nestjs/websockets": "^11.2.13",
     "@prisma/client": "6.19",
     "argon2": "^0.44.0",
     "class-transformer": "^0.5.1",
@@ -45,6 +48,7 @@
     "qrcode": "^1.5.4",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
+    "socket.io": "^4.8.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -58,7 +62,9 @@
     "eslint": "^9.39.5",
     "jest": "^30.5.2",
     "jsqr": "^1.4.0",
+    "playwright-core": "^1.66.0",
     "pngjs": "^7.0.0",
+    "socket.io-client": "^4.8.4",
     "supertest": "^7.3.2",
     "ts-jest": "^29.4.15",
     "typescript": "5.9",

@@ -9,6 +9,7 @@ import { AuthRepository } from './repository';
 import { AuthService } from './service';
 import { AuthController } from './controller';
 import { JwtStrategy, JwtAuthGuard, TenantGuard, RolesGuard } from './access';
+export { JwtStrategy } from './access';
 export { CurrentTenant, CurrentUser, Principal, Public, Roles } from './access';
 
 @Module({})
@@ -16,6 +17,8 @@ export class AuthModule {
   static register(env: Environment): DynamicModule {
     return {
       module: AuthModule,
+      global: true,
+      exports: [JwtStrategy, JwtModule],
       imports: [
         DatabaseModule,
         PassportModule,

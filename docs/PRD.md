@@ -3,7 +3,7 @@ Demonstrate a dine-in order from a table QR code to a settled bill in one restau
 
 The demo succeeds when a second restaurant cannot view the order, prices come from the server and the recorded total matches the bill. Inventory, live payment processing and subscription automation are out of scope.
 
-## Planned workflow
+## Implemented workflow
 ```mermaid
 flowchart LR
  QR --> Menu --> Cart --> Session{Valid session?}

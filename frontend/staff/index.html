@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Table service · Staff</title>
+    <link rel="stylesheet" href="/staff/staff.css" />
+    <script defer src="/socket.io/socket.io.js"></script>
+    <script type="module" src="/staff/app.js"></script>
+  </head>
+  <body>
+    <section id="login">
+      <div class="poster">
+        <div class="brand"><span class="mark">✳</span> Table service</div>
+        <svg
+          viewBox="0 0 540 430"
+          aria-hidden="true"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path
+            d="M0 117Q155 25 315 104T540 138M0 130Q155 38 315 117T540 151M0 324Q138 400 286 345T540 330M0 335Q138 411 286 356T540 341"
+            opacity=".35"
+          />
+          <circle cx="262" cy="215" r="163" fill="#19493e" />
+          <circle cx="262" cy="215" r="150" />
+          <circle cx="262" cy="215" r="117" fill="#e6efbc" />
+          <g stroke="#19493e" stroke-width="3" stroke-linecap="round">
+            <path
+              d="M210 283q64-31 84-137M240 260q-52-16-38-71 49 15 38 71ZM264 231q54-36 65 2-41 35-65-2ZM282 192q-52-30-28-61 35 12 28 61ZM290 167q7-38 40-25-3 33-40 25Z"
+            />
+            <path d="m207 203 33 57m24-29 50-2m-53-82 20 42" />
+            <circle cx="275" cy="277" r="13" fill="#c97745" />
+            <circle cx="307" cy="270" r="6" fill="#c97745" />
+          </g>
+          <path
+            d="M50 91v60q0 18 14 18v151q4 14 9 0V169q14 0 14-18V91m-25 0v60m12-60v60M459 95q-32 32-23 116h14v111q4 14 9 0Z"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+            stroke-width="3"
+          />
+          <path
+            d="M413 20v62m-31-31h62m-51-20 40 40m-40 0 40-40M107 337v60m-30-30h60m-50-20 40 40m-40 0 40-40"
+            stroke-width="3"
+          />
+        </svg>
+        <div class="label">
+          Dining room &nbsp; / &nbsp; Kitchen &nbsp; / &nbsp; Counter
+        </div>
+      </div>
+      <form id="signin">
+        <div class="label">Staff access</div>
+        <h1>Welcome back</h1>
+        <p>Sign in to your restaurant workspace.</p>
+        <label
+          >Email address<input
+            name="email"
+            type="email"
+            required
+            autocomplete="username"
+            placeholder="you@restaurant.com"
+        /></label>
+        <label
+          >Password<input
+            name="password"
+            type="password"
+            required
+            autocomplete="current-password"
+            placeholder="Enter your password"
+        /></label>
+        <button class="primary">Sign in &nbsp; →</button>
+        <p id="loginError" role="alert"></p>
+      </form>
+    </section>
+    <div id="workspace" hidden>
+      <aside>
+        <div class="brand"><span class="mark">✳</span> Table service</div>
+        <div id="restaurant"></div>
+        <nav></nav>
+        <div class="identity">
+          <small id="account"></small><button id="logout">Sign out</button>
+        </div>
+      </aside>
+      <main>
+        <header>
+          <div>
+            <div class="label" id="date"></div>
+            <h1 id="title"></h1>
+          </div>
+          <div class="actions">
+            <small id="live">Polling</small
+            ><button id="reload">↻ Refresh</button>
+          </div>
+        </header>
+        <div id="content"></div>
+      </main>
+    </div>
+    <dialog>
+      <form id="editor">
+        <div class="top">
+          <h2></h2>
+          <button type="button" aria-label="Close" id="close">×</button>
+        </div>
+        <div id="fields"></div>
+        <p id="formError" role="alert"></p>
+        <button class="primary" id="submit">Save</button>
+      </form>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>

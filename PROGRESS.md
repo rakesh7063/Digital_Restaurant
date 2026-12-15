@@ -70,3 +70,21 @@ Implemented anonymous QR menu browsing, category filters, dish search, availabil
 
 ## Next milestone
 Day 6 covers order submission, server-side price verification and transactional order snapshots.
+
+# 2026-12-15 | Remaining MVP and browser clients
+
+## Implemented scope
+- Days 6 to 8 cover quoted cart checkout, idempotent order placement, waiter confirmation or rejection, kitchen tickets, ready status and service.
+- Days 9 to 11 include server-assigned Socket.IO rooms with REST fallback, service requests, itemized bills, manual payments, receipts, audit events, sales reports and a platform directory with restaurant provisioning.
+- Days 12 to 14 include negative authorization and concurrency tests, a Docker upgrade, backup and restore drill, fictional seed data and an automated multi-role browser demonstration.
+- The staff UI is served at / and /staff. The guest QR page supports ordering through settlement. See docs/DEMO_GUIDE.md.
+
+## Verification
+- npm run build, npm run lint and npm test passed with Node 24. The 14 unit and boundary tests and 44 PostgreSQL integration tests all passed.
+- The browser test passed with headless Edge using independent owner, waiter, kitchen, cashier and diner sessions. It exercised settings, staff, categories, dishes, table creation, QR lookup, cart recovery, service requests, ordering, live kitchen status, manual UPI recording, reporting and turnover.
+- Prisma applied six migrations on an isolated PostgreSQL 17 database and reported no drift. A backup restored into a separate test database with six completed migrations.
+- Both Compose containers reached healthy status. Development login, menu browsing, orders, kitchen, requests, billing, tables, staff, audit history, Socket.IO assets and logout were checked on port 8080.
+- Production dependency audit reported zero findings. Installation reported 18 moderate development findings. The hosted CI workflow and a physical phone scan were not run.
+
+## Demo limits
+This is a single-instance local deployment. The MVP uses INR, one active party per table, one full manual payment per session bill, and UTC report periods. It excludes live gateways, automated taxes, split payments, refunds, inventory and subscriptions. No external infrastructure was provisioned.

@@ -10,6 +10,10 @@ backend/**
 !backend/src/**
 !frontend/
 frontend/**
+!frontend/staff/
+!frontend/staff/*.js
+!frontend/staff/*.html
+!frontend/staff/*.css
 !frontend/dining/
 !frontend/dining/*.html
 !frontend/dining/*.css

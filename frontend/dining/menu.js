@@ -36,7 +36,16 @@ async function request(route, method = 'GET', body) {
   if (!response.ok) throw response.status;
   return response.json();
 }
+let orders = [],
+  bills = [],
+  pending = [],
+  socket;
 function forget() {
+  socket?.disconnect();
+  socket = null;
+  orders = [];
+  bills = [];
+  pending = [];
   token = session = cart = null;
   clearTimeout(timer);
   sessionStorage.removeItem(storageKey);
@@ -63,7 +72,8 @@ function draw() {
     : menu.available
       ? 'Browse the menu, then start dining to add dishes.'
       : 'Browse only · This table is occupied.';
-  $('footer').hidden = !session && !menu.available;
+  renderVisit();
+  $('footer').hidden = !!bills.length || (!session && !menu.available);
   action.textContent = session
     ? 'View cart · ' +
       cart.count +
@@ -72,7 +82,7 @@ function draw() {
       ' · ' +
       money(cart.subtotal)
     : 'Start dining';
-  action.setAttribute('aria-label',action.textContent);
+  action.setAttribute('aria-label', action.textContent);
   const nav = $('nav');
   const left = nav.scrollLeft;
   nav.replaceChildren();
@@ -139,7 +149,7 @@ function renderItems() {
       text.append(element('span', money(item.price), 'price'));
       row.append(text);
       if (!item.available) row.append(element('span', 'Sold out', 'sold'));
-      else if (session)
+      else if (session && !bills.length)
         row.append(controls(item.id, item.name, counts.get(item.id) || 0));
       root.append(row);
     }
@@ -187,14 +197,22 @@ function renderCart() {
   if (!cart.count)
     lines.append(element('p', 'Your cart is empty. Add a dish from the menu.'));
   $('#clear').hidden = !cart.count;
+  $('#place').disabled =
+    !cart.count || cart.items.some((i) => !i.available) || !!bills.length;
   $('#subtotal').textContent = money(cart.subtotal);
-  $('#note').textContent = 'Current menu prices. No order has been placed.';
+  $('#note').textContent =
+    'Review the quantities and current prices before placing this order.';
 }
 async function refresh() {
   menu = await request('menu', 'POST', { code });
   if (token) {
     session = await request('session');
     cart = await request('cart');
+    await syncVisit();
+    if (!socket && window.io) {
+      socket = window.io('/updates', { auth: { diningToken: token } });
+      socket.on('changed', updateVisit);
+    }
     clearTimeout(timer);
     timer = setTimeout(
       () => run(refresh),
@@ -219,7 +237,7 @@ async function run(task) {
       notify(
         status === 401
           ? 'Your session has ended.'
-          : 'Availability changed. Please check the menu.',
+          : 'Details changed. Review the latest menu and cart.',
       );
     } else if (status === 404 && session) {
       try {
@@ -235,6 +253,8 @@ async function run(task) {
   }
 }
 function unavailable() {
+  socket?.disconnect();
+  socket = null;
   dialog.close();
   $('main').hidden = $('footer').hidden = true;
   $('#restaurant').textContent = 'Menu unavailable';
@@ -244,7 +264,7 @@ action.onclick = () =>
   run(async () => {
     if (session) {
       await refresh();
-      dialog.showModal();
+      if (!bills.length) dialog.showModal();
     } else {
       session = await request('sessions', 'POST', { code });
       token = session.token;
@@ -268,3 +288,117 @@ run(async () => {
   token = sessionStorage.getItem(storageKey);
   await refresh();
 });
+
+function renderVisit() {
+  $('#visit').hidden = !session;
+  if (!session) return;
+  const tracking = $('#tracking');
+  tracking.replaceChildren();
+  const labels = {
+    PENDING: 'Awaiting confirmation',
+    CONFIRMED: 'Confirmed',
+    PREPARING: 'In the kitchen',
+    READY: 'Ready to serve',
+    SERVED: 'Served',
+    REJECTED: 'Declined · Please ask a waiter',
+  };
+  for (const order of orders) {
+    const line = element('div', undefined, 'visit-line');
+    line.append(
+      element('strong', '#' + order.number + ' · ' + labels[order.status]),
+      element(
+        'p',
+        order.items.map((i) => i.quantity + ' × ' + i.name).join(', ') +
+          ' · ' +
+          money(order.total),
+      ),
+    );
+    tracking.append(line);
+  }
+  const receipt = bills[0];
+  if (receipt) {
+    const row = element('div', undefined, 'visit-line');
+    row.append(
+      element(
+        'strong',
+        'Bill #' +
+          receipt.number +
+          ' · ' +
+          (receipt.paidAt
+            ? 'Paid by ' + receipt.payment.method
+            : 'Pay at the counter'),
+      ),
+    );
+    for (const i of receipt.items)
+      row.append(
+        element('p', i.quantity + ' × ' + i.name + ' · ' + money(i.lineTotal)),
+      );
+    row.append(element('strong', 'Total ' + money(receipt.total)));
+    tracking.append(row);
+  }
+  for (const [id, kind] of [
+    ['help', 'WAITER'],
+    ['water', 'WATER'],
+    ['bill', 'BILL'],
+  ]) {
+    const btn = $('#' + id);
+    btn.hidden = !!receipt && (kind === 'BILL' || !!receipt.paidAt);
+    const waiting = pending.some((p) => p.kind === kind);
+    btn.disabled = waiting;
+    btn.textContent =
+      { WAITER: 'Call waiter', WATER: 'Water please', BILL: 'Request bill' }[
+        kind
+      ] + (waiting ? ' ✓' : '');
+    btn.onclick = () =>
+      run(async () => {
+        await request('requests', 'POST', { kind });
+        await syncVisit();
+        renderVisit();
+        notify('Request sent to staff');
+      });
+  }
+}
+async function syncVisit() {
+  [orders, bills, pending] = await Promise.all(
+    ['orders', 'bills', 'requests'].map((route) => request(route)),
+  );
+}
+function updateVisit() {
+  if (!session || busy || document.hidden) return;
+  run(async () => {
+    const prior = JSON.stringify([orders, bills, pending]);
+    await syncVisit();
+    if (prior !== JSON.stringify([orders, bills, pending])) {
+      if (bills.length) {
+        dialog.close();
+        draw();
+      } else renderVisit();
+    }
+  });
+}
+function uuid() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  return Array.from(
+    bytes,
+    (b, i) =>
+      ([4, 6, 8, 10].includes(i) ? '-' : '') + b.toString(16).padStart(2, '0'),
+  ).join('');
+}
+$('#place').onclick = () =>
+  run(async () => {
+    const key = 'attempt:' + session.sessionId + ':' + cart.quote;
+    const requestId = sessionStorage.getItem(key) || uuid();
+    sessionStorage.setItem(key, requestId);
+    const order = await request('orders', 'POST', {
+      requestId,
+      quote: cart.quote,
+    });
+    sessionStorage.removeItem(key);
+    dialog.close();
+    await refresh();
+    window.scrollTo(0, 0);
+    notify('Order #' + order.number + ' sent');
+  });
+setInterval(updateVisit, 10000);

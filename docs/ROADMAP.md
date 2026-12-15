@@ -1,4 +1,6 @@
 # Fourteen-day delivery plan
+
+The full MVP is implemented for local demonstration. See [verification results](../PROGRESS.md) and the [walkthrough](DEMO_GUIDE.md). Public hosting and live payment processing are outside this deployment.
 1. Verify Nest, PostgreSQL, Docker and CI configuration.
 2. Add authentication, roles and tenant isolation.
 3. Manage restaurants, staff and menus.

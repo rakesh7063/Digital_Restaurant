@@ -1,4 +1,8 @@
-# Customer menu
-The NestJS application serves dining/index.html, menu.css and menu.js from the existing QR scan route. The files use browser APIs and require no separate build or web server. Restart Nest after editing assets because the server reads them at startup.
+# Browser clients
+Nest serves both interfaces from the same origin. No separate frontend server, npm install or build step is required. Restart the app after local asset changes.
 
-Follow docs/DEMO_GUIDE.md from the repository root to obtain a valid QR link. Opening index.html as a local file cannot supply a restaurant context. The demo displays INR. Only the API computes monetary values.
+- Open /staff or / for the staff workspace. The navigation follows the authenticated user's roles. ui.js handles session rotation, API calls and shared controls. operations.js implements service, kitchen, billing and reports. manage.js handles menus, people, settings, QR codes and platform administration.
+- Use the QR link from Tables to open the diner interface. It reads the QR fragment, renders the catalog and enables ordering after check-in. Both interfaces use Socket.IO with REST polling as a fallback.
+- UI money values are INR decimal strings from the server. Manual payment confirmation does not charge a card. Use separate browser profiles or independent tabs when demonstrating different staff accounts.
+
+See [demo instructions](../docs/DEMO_GUIDE.md).

@@ -1,0 +1,70 @@
+import {
+  WebSocketGateway,
+  OnGatewayInit,
+  WebSocketServer,
+} from '@nestjs/websockets';
+import { Namespace, Socket } from 'socket.io';
+import { OnEvent } from '@nestjs/event-emitter';
+import { JwtService } from '@nestjs/jwt';
+import { JwtStrategy } from '../auth';
+import { TableService } from '../table';
+
+@WebSocketGateway({ namespace: '/updates', maxHttpBufferSize: 8192 })
+export class Updates implements OnGatewayInit {
+  @WebSocketServer() server!: Namespace;
+  constructor(
+    private jwt: JwtService,
+    private staff: JwtStrategy,
+    private tables: TableService,
+  ) {}
+  private async authorizedRoom(socket: Socket) {
+    const { staffToken, diningToken } = socket.handshake.auth;
+    if (typeof diningToken === 'string') {
+      const session = await this.tables.resolve(diningToken);
+      return 'guest:' + session.sessionId;
+    }
+    if (typeof staffToken !== 'string') throw new Error();
+    const claims = await this.jwt.verifyAsync(staffToken, {
+      issuer: 'restaurant-api',
+      audience: 'staff',
+      algorithms: ['HS256'],
+    });
+    const user = await this.staff.validate(claims);
+    return 'staff:' + user.restaurantId;
+  }
+  afterInit(server: Namespace) {
+    server.use(async (socket, next) => {
+      try {
+        const room = await this.authorizedRoom(socket);
+        socket.data.room = room;
+        next();
+      } catch {
+        next(new Error('Unauthorized'));
+      }
+    });
+  }
+  handleConnection(socket: Socket) {
+    void socket.join(socket.data.room);
+  }
+  @OnEvent('operations.changed')
+  async push(event: { restaurantId: string; sessionId: string }) {
+    const rooms = ['staff:' + event.restaurantId, 'guest:' + event.sessionId];
+    for (const room of rooms) {
+      const ids = this.server.adapter.rooms.get(room);
+      if (!ids) continue;
+      await Promise.all(
+        [...ids].map(async (id) => {
+          const socket = this.server.sockets.get(id);
+          if (!socket) return;
+          try {
+            if ((await this.authorizedRoom(socket)) === room)
+              socket.emit('changed');
+            else socket.disconnect();
+          } catch {
+            socket.disconnect();
+          }
+        }),
+      );
+    }
+  }
+}

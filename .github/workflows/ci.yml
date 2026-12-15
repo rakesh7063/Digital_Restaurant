@@ -33,4 +33,11 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run test:integration
+      - name: Exercise the customer and staff workflow in Chrome
+        env:
+          NODE_ENV: test
+          BROWSER_CHANNEL: chrome
+        run: |
+          (cd .. && node infrastructure/init-env.cjs)
+          node --env-file=../.env test/service.browser.mjs
       - run: docker build -f Dockerfile -t restaurant-api:ci ..

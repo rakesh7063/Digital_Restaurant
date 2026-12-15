@@ -8,6 +8,7 @@ datasource db {
 }
 
 model Restaurant {
+  audit      AuditLog[]
   tables     RestaurantTable[]
   categories MenuCategory[]
   users      User[]
@@ -46,6 +47,8 @@ model Role {
 }
 
 model User {
+  payments     Payment[]
+  audits       AuditLog[]
   profile      StaffProfile?
   id           String         @id @default(uuid()) @db.Uuid
   createdAt    DateTime       @default(now()) @db.Timestamptz(3)
@@ -116,6 +119,7 @@ model MenuCategory {
 }
 
 model MenuItem {
+  orderItems   OrderItem[]
   cartItems    CartItem[]
   id           String       @id @default(uuid()) @db.Uuid
   restaurantId String       @db.Uuid
@@ -150,16 +154,21 @@ model RestaurantTable {
 }
 
 model TableSession {
-  cartItems    CartItem[]
-  id           String          @id @default(uuid()) @db.Uuid
-  restaurantId String          @db.Uuid
-  createdAt    DateTime        @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime        @updatedAt @db.Timestamptz(3)
-  tableId      String          @db.Uuid
-  table        RestaurantTable @relation(fields: [restaurantId, tableId], references: [restaurantId, id], onDelete: Restrict)
-  digest       String          @unique @db.Char(64)
-  expiresAt    DateTime        @db.Timestamptz(3)
-  closedAt     DateTime?       @db.Timestamptz(3)
+  orders        Order[]
+  bill          Bill?
+  requests      ServiceRequest[]
+  notifications Notification[]
+  unsettled     Boolean          @default(false)
+  cartItems     CartItem[]
+  id            String           @id @default(uuid()) @db.Uuid
+  restaurantId  String           @db.Uuid
+  createdAt     DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime         @updatedAt @db.Timestamptz(3)
+  tableId       String           @db.Uuid
+  table         RestaurantTable  @relation(fields: [restaurantId, tableId], references: [restaurantId, id], onDelete: Restrict)
+  digest        String           @unique @db.Char(64)
+  expiresAt     DateTime         @db.Timestamptz(3)
+  closedAt      DateTime?        @db.Timestamptz(3)
 
   @@unique([restaurantId, id])
   @@index([restaurantId, tableId, expiresAt])
@@ -178,4 +187,197 @@ model CartItem {
 
   @@unique([restaurantId, sessionId, menuItemId])
   @@index([restaurantId, menuItemId])
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PREPARING
+  READY
+  SERVED
+  REJECTED
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  UPI
+}
+
+enum RequestKind {
+  WAITER
+  WATER
+  BILL
+}
+
+model Order {
+  id           String         @id @default(uuid()) @db.Uuid
+  restaurantId String         @db.Uuid
+  createdAt    DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime       @updatedAt @db.Timestamptz(3)
+  sessionId    String         @db.Uuid
+  session      TableSession   @relation(fields: [restaurantId, sessionId], references: [restaurantId, id], onDelete: Restrict)
+  number       String         @db.VarChar(12)
+  requestId    String         @db.Uuid
+  quote        String         @db.Char(64)
+  tableName    String
+  status       OrderStatus    @default(PENDING)
+  total        Decimal        @db.Decimal(18, 2)
+  items        OrderItem[]
+  ticket       KitchenTicket?
+
+  @@unique([restaurantId, id])
+  @@unique([restaurantId, number])
+  @@unique([restaurantId, sessionId, requestId])
+  @@index([restaurantId, status, createdAt])
+}
+
+model OrderItem {
+  id           String             @id @default(uuid()) @db.Uuid
+  restaurantId String             @db.Uuid
+  createdAt    DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime           @updatedAt @db.Timestamptz(3)
+  orderId      String             @db.Uuid
+  order        Order              @relation(fields: [restaurantId, orderId], references: [restaurantId, id], onDelete: Cascade)
+  menuItemId   String             @db.Uuid
+  menuItem     MenuItem           @relation(fields: [restaurantId, menuItemId], references: [restaurantId, id], onDelete: Restrict)
+  name         String
+  quantity     Int
+  unitPrice    Decimal            @db.Decimal(12, 2)
+  lineTotal    Decimal            @db.Decimal(18, 2)
+  ticketLine   KitchenTicketItem?
+  billLine     BillItem?
+
+  @@unique([restaurantId, id])
+  @@unique([restaurantId, orderId, menuItemId])
+  @@index([restaurantId, menuItemId])
+}
+
+model KitchenTicket {
+  id           String              @id @default(uuid()) @db.Uuid
+  restaurantId String              @db.Uuid
+  createdAt    DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime            @updatedAt @db.Timestamptz(3)
+  orderId      String              @db.Uuid
+  order        Order               @relation(fields: [restaurantId, orderId], references: [restaurantId, id], onDelete: Cascade)
+  items        KitchenTicketItem[]
+  startedAt    DateTime?           @db.Timestamptz(3)
+  readyAt      DateTime?           @db.Timestamptz(3)
+
+  @@unique([restaurantId, id])
+  @@unique([restaurantId, orderId])
+}
+
+model KitchenTicketItem {
+  id           String        @id @default(uuid()) @db.Uuid
+  restaurantId String        @db.Uuid
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
+  ticketId     String        @db.Uuid
+  ticket       KitchenTicket @relation(fields: [restaurantId, ticketId], references: [restaurantId, id], onDelete: Cascade)
+  orderItemId  String        @db.Uuid
+  orderItem    OrderItem     @relation(fields: [restaurantId, orderItemId], references: [restaurantId, id], onDelete: Restrict)
+
+  @@unique([restaurantId, id])
+  @@unique([restaurantId, orderItemId])
+  @@index([restaurantId, ticketId])
+}
+
+model Bill {
+  id           String       @id @default(uuid()) @db.Uuid
+  restaurantId String       @db.Uuid
+  createdAt    DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime     @updatedAt @db.Timestamptz(3)
+  sessionId    String       @db.Uuid
+  session      TableSession @relation(fields: [restaurantId, sessionId], references: [restaurantId, id], onDelete: Restrict)
+  number       String
+  tableName    String
+  total        Decimal      @db.Decimal(18, 2)
+  paidAt       DateTime?    @db.Timestamptz(3)
+  items        BillItem[]
+  payment      Payment?
+
+  @@unique([restaurantId, id])
+  @@unique([restaurantId, sessionId])
+  @@unique([restaurantId, number])
+  @@index([restaurantId, createdAt])
+}
+
+model BillItem {
+  id           String    @id @default(uuid()) @db.Uuid
+  restaurantId String    @db.Uuid
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @db.Timestamptz(3)
+  billId       String    @db.Uuid
+  bill         Bill      @relation(fields: [restaurantId, billId], references: [restaurantId, id], onDelete: Cascade)
+  orderItemId  String    @db.Uuid
+  orderItem    OrderItem @relation(fields: [restaurantId, orderItemId], references: [restaurantId, id], onDelete: Restrict)
+  name         String
+  quantity     Int
+  unitPrice    Decimal   @db.Decimal(12, 2)
+  lineTotal    Decimal   @db.Decimal(18, 2)
+
+  @@unique([restaurantId, id])
+  @@unique([restaurantId, orderItemId])
+  @@index([restaurantId, billId])
+}
+
+model Payment {
+  id           String        @id @default(uuid()) @db.Uuid
+  restaurantId String        @db.Uuid
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
+  billId       String        @db.Uuid
+  bill         Bill          @relation(fields: [restaurantId, billId], references: [restaurantId, id], onDelete: Restrict)
+  method       PaymentMethod
+  amount       Decimal       @db.Decimal(18, 2)
+  recordedBy   String        @db.Uuid
+  cashier      User          @relation(fields: [restaurantId, recordedBy], references: [restaurantId, id], onDelete: Restrict)
+
+  @@unique([restaurantId, id])
+  @@unique([restaurantId, billId])
+  @@index([restaurantId, createdAt])
+}
+
+model ServiceRequest {
+  id           String       @id @default(uuid()) @db.Uuid
+  restaurantId String       @db.Uuid
+  createdAt    DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime     @updatedAt @db.Timestamptz(3)
+  sessionId    String       @db.Uuid
+  session      TableSession @relation(fields: [restaurantId, sessionId], references: [restaurantId, id], onDelete: Restrict)
+  kind         RequestKind
+  resolvedAt   DateTime?    @db.Timestamptz(3)
+
+  @@unique([restaurantId, id])
+  @@index([restaurantId, resolvedAt, createdAt])
+}
+
+model Notification {
+  id           String       @id @default(uuid()) @db.Uuid
+  restaurantId String       @db.Uuid
+  createdAt    DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime     @updatedAt @db.Timestamptz(3)
+  sessionId    String       @db.Uuid
+  session      TableSession @relation(fields: [restaurantId, sessionId], references: [restaurantId, id], onDelete: Restrict)
+  kind         String
+  resourceId   String       @db.Uuid
+
+  @@unique([restaurantId, id])
+  @@index([restaurantId, createdAt])
+}
+
+model AuditLog {
+  id           String     @id @default(uuid()) @db.Uuid
+  restaurantId String     @db.Uuid
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  actorId      String?    @db.Uuid
+  actor        User?      @relation(fields: [restaurantId, actorId], references: [restaurantId, id], onDelete: Restrict)
+  action       String
+  resourceId   String     @db.Uuid
+
+  @@unique([restaurantId, id])
+  @@index([restaurantId, createdAt])
 }

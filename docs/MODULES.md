@@ -1,26 +1,28 @@
 # Feature boundaries
-Health, Auth, Restaurant, Staff, Menu, Table and Dining are implemented. Auth exports decorators and an account provider through its public entry point. Health opts out of authentication explicitly. Staff owns profile persistence and coordinates account writes with Auth. Restaurant owns tenant settings. Menu owns categories, pricing and availability. Table owns QR validation, occupancy and dining credentials. Dining composes the public menu and manages session cart lines.
+Feature controllers call services. Repositories and feature-specific queries stay private. The architecture test checks cross-feature imports. Dynamic Auth, Table and Dining modules export the configured providers; Notification exports the transaction and event helper.
 
-Solid arrows show current dependencies. Dotted arrows show planned calls and notification subscriptions.
 ```mermaid
 flowchart TD
  Staff --> Auth
  Restaurant --> Auth
  Menu --> Auth
  Health --> Auth
- Admin -.-> Restaurant
  Table --> Auth
  Dining --> Table
  Dining --> Menu
- Order -.-> Table
- Order -.-> Menu
- Kitchen -.-> Order
- Billing -.-> Order
- Payment -.-> Billing
- Reporting -.-> Payment
- Reporting -.-> Order
- Order -.-> Notification
- Kitchen -.-> Notification
- Table -.-> Notification
+ Order --> Dining
+ Order --> Table
+ Kitchen --> Order
+ Billing --> Table
+ Payment --> Table
+ Order --> Notification
+ Kitchen --> Notification
+ Billing --> Notification
+ Payment --> Notification
+ Notification --> Auth
+ Notification --> Table
+ Reporting --> Auth
+ Admin --> Auth
 ```
-Keep repositories private inside each feature. Import another feature by its directory entry point. The Jest architecture check scans relative TypeScript imports. Use relative paths for local modules.
+
+Order owns the state transitions. Kitchen creates and advances tickets atomically with the order. Billing copies immutable served lines. Payment marks the bill paid and releases the unsettled flag in the same transaction. Notification also owns waiter service requests. Reporting reads tenant-filtered aggregates. Admin exposes a limited platform directory and provisions owners.

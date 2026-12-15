@@ -47,7 +47,7 @@ erDiagram
  RestaurantTable ||--o{ TableSession : hosts
 ```
 
-RestaurantTable names are unique per restaurant. QR codes are globally unique random strings. TableSession references the composite restaurantId and tableId key. A SQL partial unique index allows at most one row without closedAt for each table. Expiration is evaluated at read time. The next check-in retires an expired row before inserting the next session. Preserve the partial index and capacity check in future migrations. Deletion is restricted for tables with session history.
+RestaurantTable names are unique per restaurant. QR codes are globally unique random strings. TableSession references the composite restaurantId and tableId key. A SQL partial unique index allows at most one row without closedAt for each table. Expiration is evaluated at read time. The next check-in retires an expired row only when all orders are settled or declined. Preserve the partial index and capacity check in future migrations. Deletion is restricted for tables with session history.
 
 ## Session carts
 ```mermaid
@@ -56,3 +56,25 @@ erDiagram
  MenuItem ||--o{ CartItem : identifies
 ```
 CartItem stores one quantity per restaurant, dining session and menu item. Both references use composite tenant keys. The database restricts quantity to 1 through 99. Deleting a session or menu item cascades to its transient cart lines. Expired or closed sessions cannot access retained lines. Cart rows do not snapshot prices.
+
+## Orders through settlement
+```mermaid
+erDiagram
+ TableSession ||--o{ Order : places
+ Order ||--|{ OrderItem : snapshots
+ MenuItem ||--o{ OrderItem : identifies
+ Order ||--o| KitchenTicket : confirms
+ KitchenTicket ||--|{ KitchenTicketItem : queues
+ KitchenTicketItem |o--|| OrderItem : refers
+ TableSession ||--o| Bill : settles
+ Bill ||--|{ BillItem : includes
+ BillItem |o--|| OrderItem : copies
+ Bill ||--o| Payment : receives
+ User ||--o{ Payment : records
+ TableSession ||--o{ ServiceRequest : requests
+ TableSession ||--o{ Notification : generates
+ Restaurant ||--o{ AuditLog : owns
+```
+Migration 20261215050000_operations adds the remaining operational tables and TableSession.unsettled. Every tenant-owned relation uses a tenant-qualified parent key. One session may place several orders. Request IDs deduplicate retries within the session. A confirmed order has one ticket. The single session bill includes immutable snapshots of all served order items. Referenced menu items cannot be deleted; mark them unavailable instead.
+
+Amounts use Decimal with two places. One full payment per bill is enforced by a unique constraint. A partial unique index permits only one unresolved service request of each kind per session. A session with an outstanding check remains occupied after its guest credential expires.
