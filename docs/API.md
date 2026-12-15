@@ -68,3 +68,19 @@ All paths use /api/v1. Table operations require staff bearer authentication. Own
 Both public POST routes accept only `{"code":"<43-character QR fragment>"}`. The fragment follows the # in the generated URL. A malformed code returns 400. Unknown, disabled and replaced codes return 404. An occupied table returns 409 on session creation. The preview never reserves a table.
 
 The session creation response contains token, tokenType, sessionId, restaurantId, tableId, tableName, restaurantName and expiresAt. For /dining/session send the dining token in the Authorization Bearer header instead of the staff JWT. Invalid, closed or expired credentials return 401. The lookup omits the token. Session IDs alone confer no access.
+
+## Customer menu and cart
+
+| Method | Path under /api/v1 | Request |
+|---|---|---|
+| POST | /dining/menu | Public JSON body containing the current QR code field, as for preview |
+| GET | /dining/cart | Dining bearer |
+| PUT | /dining/cart/items/{id} | Dining bearer and JSON body such as `{"quantity":2}` |
+| DELETE | /dining/cart/items/{id} | Dining bearer |
+| DELETE | /dining/cart | Dining bearer |
+
+Menu returns restaurantName, tableName, available (table availability) and nonempty categories with items. Sold-out dishes have available set to false. Browsing does not occupy the table.
+
+Cart operations return 200 with items, count and subtotal. The path id is the menu item UUID. PUT replaces quantity with an integer from 1 through 99. DELETE removes a line or clears all lines. Count includes all selected units. Sold-out lines contribute zero and remain removable. The API returns decimal strings for unitPrice, lineTotal and subtotal. Totals exclude taxes and payments.
+
+Invalid input returns 400. Missing or expired dining credentials return 401. Unknown or foreign dishes return 404 on PUT and unavailable items return 409. The client cannot supply tenant, session or price fields in the request body.

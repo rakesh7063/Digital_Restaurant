@@ -48,3 +48,11 @@ erDiagram
 ```
 
 RestaurantTable names are unique per restaurant. QR codes are globally unique random strings. TableSession references the composite restaurantId and tableId key. A SQL partial unique index allows at most one row without closedAt for each table. Expiration is evaluated at read time. The next check-in retires an expired row before inserting the next session. Preserve the partial index and capacity check in future migrations. Deletion is restricted for tables with session history.
+
+## Session carts
+```mermaid
+erDiagram
+ TableSession ||--o{ CartItem : contains
+ MenuItem ||--o{ CartItem : identifies
+```
+CartItem stores one quantity per restaurant, dining session and menu item. Both references use composite tenant keys. The database restricts quantity to 1 through 99. Deleting a session or menu item cascades to its transient cart lines. Expired or closed sessions cannot access retained lines. Cart rows do not snapshot prices.

@@ -13,7 +13,7 @@ Use separate random JWT_ACCESS_SECRET and JWT_REFRESH_SECRET values of at least 
 Limits are per source IP, per endpoint and per application process. Login allows 10 attempts per minute and refresh 30. Behind a proxy configure trusted hops and ingress rate limits before public deployment. Use HTTPS, separate migration and runtime database roles, private networking, protected secrets and NODE_ENV=production. The local Compose bootstrap database user is intended for development.
 
 ## Management permissions
-Owners can change restaurant details and maintain staff. Managers can read the roster and manage menus. All authenticated staff can read restaurant details and the internal menu. No public menu is exposed yet.
+Owners can change restaurant details and maintain staff. Managers can read the roster and manage menus. All authenticated staff can read restaurant details and the internal menu. A valid table QR code allows anonymous access to the customer menu.
 
 Staff assignment is restricted to four operational roles. Neither self-management nor elevation to owner or platform roles is allowed. Login locks the account and rechecks the verified password hash and active flag when creating a session. This coordinates issuance with transactional password resets and deactivation. Re-enabling an account does not revive revoked sessions.
 
@@ -22,4 +22,7 @@ The printable QR contains a reusable 256-bit random code. It identifies a table 
 
 The scan page reads the URL fragment in the browser and sends it in the POST body. The API returns a separate random 256-bit session token after confirmation. Only its SHA-256 digest is stored in PostgreSQL. The browser retains the token in sessionStorage for the current tab. Use HTTPS outside local development. The active session expires after 60 minutes. Rotation, disabling and manual closure revoke access immediately. Re-enabling restores the printed code unless it was rotated.
 
-Public preview and session creation use per-IP in-process throttling. Future customer routes should use RequiresDining and CurrentDining to resolve the live tenant, table and session together. Staff JWTs cannot substitute for dining credentials.
+Public preview and session creation use per-IP in-process throttling. Cart routes use RequiresDining and CurrentDining to resolve the live tenant, table and session together. Staff JWTs cannot substitute for dining credentials.
+
+## Customer cart
+A printed QR is sufficient for browsing and does not authorize cart access. The server derives both tenant and session from the dining credential. Requests never accept prices. The frontend renders menu text using textContent. The scan page restricts scripts, styles and API requests to its own origin.

@@ -22,4 +22,13 @@ QR ordering, kitchen and billing remain planned in PRD.md.
 4. Copy session.id into POST /api/v1/tables/sessions/{sessionId}/close. The table should return to AVAILABLE. Reload the diner tab to check in again.
 5. Rotate the QR to invalidate the previous printout. Fetch a new PNG before scanning again.
 
-The default APP_BASE_URL is http://localhost:8080, which works on the host computer. For a phone, set APP_BASE_URL in the root .env to a trusted origin reachable from that phone, recreate the API with `docker compose up -d --wait api` and fetch the QR again. Use HTTPS for real diners. The scan page handles check-in only. The customer menu and cart are scheduled for Day 5.
+The default APP_BASE_URL is http://localhost:8080, which works on the host computer. For a phone, set APP_BASE_URL in the root .env to a trusted origin reachable from that phone, recreate the API with `docker compose up -d --wait api` and fetch the QR again. Use HTTPS for real diners.
+
+## Day 5 customer menu and cart
+1. Use the restaurant and menu items from Day 3. Ensure at least one item is available. Open a current QR link from Day 4 for a free table.
+2. Browse categories and search for a dish by name or description. Confirm the staff dashboard still shows AVAILABLE through GET /api/v1/tables/{id}.
+3. Select **Start dining**, add a dish, increase the quantity and refresh the same tab. Open **View cart** and verify that two portions of a 125.50 dish total 251.00.
+4. As a manager change the item's price or availability. Reopen the cart. Current prices apply and sold-out lines are marked and excluded from the subtotal. Remove an item or clear the cart.
+5. Close the session from Swagger and reload the diner tab. A fresh session begins with an empty cart. Order submission is planned for Day 6.
+
+[Mobile screenshot with fictional data](dining-preview.png)

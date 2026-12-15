@@ -1,5 +1,5 @@
 # Deployment and recovery
-Build from backend/Dockerfile with Node 24. The runtime uses the node user. Compose targets a single local instance. It connects through the private db hostname and overrides DATABASE_URL. Use a hex POSTGRES_PASSWORD. Changing the environment does not rotate credentials in an initialized volume.
+Use Node 24. From the repository root run `docker build -f backend/Dockerfile -t restaurant-api .` so the image includes frontend/dining. The Dockerfile-specific ignore file restricts the build context. The runtime uses the node user. Compose targets a single local instance. It connects through the private db hostname and overrides DATABASE_URL. Use a hex POSTGRES_PASSWORD. Changing the environment does not rotate credentials in an initialized volume.
 
 For production supply NODE_ENV=production, PORT=8080, LOG_LEVEL=info, HTTPS APP_BASE_URL and CORS_ORIGIN, JWT secrets and expiry values through the deployment environment. Set a TLS-enabled DATABASE_URL for an external database when running the image independently. Run npm run migrate once with migration privileges before starting replicas with node dist/main.js under restricted credentials. Terminate TLS at the ingress. Route traffic only to ready instances. Never apply the development override in production.
 

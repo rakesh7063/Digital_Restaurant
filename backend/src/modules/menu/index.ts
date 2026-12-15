@@ -89,5 +89,7 @@ class MenuController {
   imports: [DatabaseModule],
   controllers: [MenuController],
   providers: [MenuService, MenuRepository],
+  exports: [MenuService],
 })
 export class MenuModule {}
+export { MenuService };

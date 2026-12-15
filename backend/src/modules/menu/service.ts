@@ -1,4 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import {
+  ConflictException,
+  NotFoundException,
+  Injectable,
+} from '@nestjs/common';
 import { Page, paginate, requireChanges } from '../../common/input';
 import { MenuRepository } from './repository';
 import { ItemQuery, ItemInput, EditItem } from './dto';
@@ -20,6 +25,21 @@ function itemView(row: Awaited<ReturnType<MenuRepository['item']>>) {
 @Injectable()
 export class MenuService {
   constructor(private repo: MenuRepository) {}
+  async catalog(tenant: string) {
+    return (await this.repo.catalog(tenant)).map((row) => ({
+      ...categoryView(row),
+      items: row.items.map(itemView),
+    }));
+  }
+  async requireAvailable(
+    tx: Prisma.TransactionClient,
+    tenant: string,
+    id: string,
+  ) {
+    const item = await this.repo.lockItem(tx, tenant, id);
+    if (!item) throw new NotFoundException();
+    if (!item.available) throw new ConflictException('Item is unavailable');
+  }
   async categories(tenant: string, page: Page) {
     return paginate(
       (await this.repo.categories(tenant, page)).map(categoryView),

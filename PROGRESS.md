@@ -57,3 +57,16 @@ Added TableModule, RestaurantTable and TableSession. Managers and owners can mai
 
 ## Next milestone
 Day 5 covers the customer menu and cart. Before printing for phones, configure a reachable APP_BASE_URL and regenerate images as described in docs/DEMO_GUIDE.md.
+
+# 2026-12-15 | Day 5
+
+Implemented anonymous QR menu browsing, category filters, dish search, availability display and a persistent per-session cart. Pricing uses current Prisma Decimal values and the demo displays INR. Quantities can be replaced or removed. Unavailable lines are excluded from the subtotal. No order is submitted.
+
+## Verification
+- Node 24 build and lint passed. 14 unit and architecture checks and 37 PostgreSQL integration tests passed, including concurrent edits, tenant and session isolation, stale item handling, credential expiry, validation and exact totals.
+- Docker Compose rebuilt the app with both containers healthy. The menu page and assets returned 200, unauthenticated cart access returned 401, and an unknown QR code returned 404.
+- All five migrations applied on isolated PostgreSQL 17. Prisma reported current history and no schema drift.
+- Headless Edge exercised menu search, filtering, confirmation, quantity changes, reload and clearing at mobile and desktop sizes. A screenshot of the fictional demo is in docs/dining-preview.png. Hosted CI and a physical phone scan have not been run.
+
+## Next milestone
+Day 6 covers order submission, server-side price verification and transactional order snapshots.

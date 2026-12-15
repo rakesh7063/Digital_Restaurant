@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { Injectable, Inject, UnauthorizedException } from '@nestjs/common';
 import { randomBytes, createHash } from 'node:crypto';
 import QRCode from 'qrcode';
@@ -69,6 +70,21 @@ export class TableService {
         errorCorrectionLevel: 'M',
       }),
     };
+  }
+  async qrContext(code: string) {
+    const table = await this.repo.preview(code);
+    return {
+      restaurantId: table.restaurantId,
+      restaurantName: table.restaurant.name,
+      tableName: table.name,
+      available: table.sessions.length === 0,
+    };
+  }
+  withSession<T>(
+    context: DiningContext,
+    work: (tx: Prisma.TransactionClient) => Promise<T>,
+  ) {
+    return this.repo.withSession(context.restaurantId, context.sessionId, work);
   }
   async preview(code: string) {
     const table = await this.repo.preview(code);

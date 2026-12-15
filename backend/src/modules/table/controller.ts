@@ -20,7 +20,7 @@ import { Page } from '../../common/input';
 import { TableService, DiningContext } from './service';
 import { CreateTable, UpdateTable, Scan } from './dto';
 import { CurrentDining, RequiresDining } from './dining';
-import { scanPage } from './scan';
+import { scanPage, menuScript, menuStyle } from './scan';
 
 const Manage = () => Roles('RESTAURANT_OWNER', 'MANAGER');
 @ApiBearerAuth()
@@ -110,10 +110,22 @@ export class DiningController {
   @Header('Referrer-Policy', 'no-referrer')
   @Header(
     'Content-Security-Policy',
-    "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+    "default-src 'none'; connect-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'",
   )
   scan() {
     return scanPage;
+  }
+  @Public()
+  @Get('menu.js')
+  @Header('Content-Type', 'text/javascript; charset=utf-8')
+  script() {
+    return menuScript;
+  }
+  @Public()
+  @Get('menu.css')
+  @Header('Content-Type', 'text/css; charset=utf-8')
+  styles() {
+    return menuStyle;
   }
   @Public()
   @UseGuards(ThrottlerGuard)

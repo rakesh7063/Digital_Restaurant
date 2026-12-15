@@ -5,6 +5,8 @@ import { TableController, DiningController } from './controller';
 import { TableService } from './service';
 import { TableRepository } from './repository';
 import { DiningGuard } from './dining';
+export { TableService } from './service';
+export { Scan } from './dto';
 export { RequiresDining, CurrentDining } from './dining';
 export type { DiningContext } from './service';
 

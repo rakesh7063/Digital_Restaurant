@@ -116,6 +116,7 @@ model MenuCategory {
 }
 
 model MenuItem {
+  cartItems    CartItem[]
   id           String       @id @default(uuid()) @db.Uuid
   restaurantId String       @db.Uuid
   createdAt    DateTime     @default(now()) @db.Timestamptz(3)
@@ -149,6 +150,7 @@ model RestaurantTable {
 }
 
 model TableSession {
+  cartItems    CartItem[]
   id           String          @id @default(uuid()) @db.Uuid
   restaurantId String          @db.Uuid
   createdAt    DateTime        @default(now()) @db.Timestamptz(3)
@@ -161,4 +163,19 @@ model TableSession {
 
   @@unique([restaurantId, id])
   @@index([restaurantId, tableId, expiresAt])
+}
+
+model CartItem {
+  id           String       @id @default(uuid()) @db.Uuid
+  restaurantId String       @db.Uuid
+  sessionId    String       @db.Uuid
+  menuItemId   String       @db.Uuid
+  session      TableSession @relation(fields: [restaurantId, sessionId], references: [restaurantId, id], onDelete: Cascade)
+  menuItem     MenuItem     @relation(fields: [restaurantId, menuItemId], references: [restaurantId, id], onDelete: Cascade)
+  quantity     Int
+  createdAt    DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime     @updatedAt @db.Timestamptz(3)
+
+  @@unique([restaurantId, sessionId, menuItemId])
+  @@index([restaurantId, menuItemId])
 }

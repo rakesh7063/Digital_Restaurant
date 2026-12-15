@@ -1,0 +1,16 @@
+**
+!backend/
+backend/**
+!backend/package.json
+!backend/package-lock.json
+!backend/prisma/
+!backend/prisma/**
+!backend/tsconfig*.json
+!backend/src/
+!backend/src/**
+!frontend/
+frontend/**
+!frontend/dining/
+!frontend/dining/*.html
+!frontend/dining/*.css
+!frontend/dining/*.js

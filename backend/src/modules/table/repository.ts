@@ -1,6 +1,7 @@
 import {
   Injectable,
   NotFoundException,
+  UnauthorizedException,
   ConflictException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -129,6 +130,21 @@ export class TableRepository {
     return this.db.tableSession.findUnique({
       where: { digest, ...live(), table: { enabled: true } },
       select: sessionFields,
+    });
+  }
+  withSession<T>(
+    restaurantId: string,
+    sessionId: string,
+    work: (tx: Prisma.TransactionClient) => Promise<T>,
+  ) {
+    return this.db.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<
+        { expiresAt: Date }[]
+      >`SELECT "expiresAt" FROM "TableSession"
+       WHERE "restaurantId"=${restaurantId}::uuid AND id=${sessionId}::uuid AND "closedAt" IS NULL FOR UPDATE`;
+      if (!rows[0] || rows[0].expiresAt <= new Date())
+        throw new UnauthorizedException();
+      return work(tx);
     });
   }
   async close(restaurantId: string, id: string) {

@@ -33,4 +33,4 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run test:integration
-      - run: docker build -t restaurant-api:ci .
+      - run: docker build -f Dockerfile -t restaurant-api:ci ..

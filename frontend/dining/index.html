@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Table menu</title>
+    <link rel="stylesheet" href="/api/v1/dining/menu.css" />
+    <script defer src="/api/v1/dining/menu.js"></script>
+  </head>
+  <body>
+    <div class="shell">
+      <header>
+        <div class="top">
+          <span class="label">Dine in</span><span id="table">Table menu</span>
+        </div>
+        <div class="brand">
+          <h1 id="restaurant">Welcome</h1>
+          <svg
+            viewBox="0 0 122 98"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d="M12 72h98c-3 7-10 10-18 10H30c-9 0-15-4-18-10ZM22 66a39 39 0 0 1 78 0ZM34 55q4-11 15-15M57 26v-5q0-6 8-2v7M40 88h42"
+            />
+            <path d="M21 25v14m-7-7h14m65-22v15m-7-7h14M109 38v9m-5-4h10" />
+          </svg>
+        </div>
+        <div id="status" role="status">Loading the menu…</div>
+      </header>
+      <main hidden>
+        <div class="tools">
+          <label class="search"
+            ><svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="10" cy="10" r="7" />
+              <path d="m15 15 6 6" /></svg
+            ><input
+              type="search"
+              placeholder="Search the menu"
+              aria-label="Search the menu"
+          /></label>
+          <nav aria-label="Categories"></nav>
+        </div>
+        <div id="catalog"></div>
+      </main>
+      <footer hidden><button id="action">Start dining</button></footer>
+    </div>
+    <dialog aria-labelledby="cart-title">
+      <div class="top">
+        <h2 id="cart-title">Your cart</h2>
+        <button id="close" aria-label="Close cart">×</button>
+      </div>
+      <div id="lines"></div>
+      <div class="top total">
+        <strong>Subtotal</strong><strong id="subtotal"></strong>
+      </div>
+      <p id="note"></p>
+      <button id="clear">Clear cart</button>
+      <button id="back">Back to menu</button>
+    </dialog>
+    <p id="alert" role="alert" hidden></p>
+  </body>
+</html>

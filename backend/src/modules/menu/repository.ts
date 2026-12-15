@@ -19,6 +19,27 @@ const orderBy = [{ name: 'asc' as const }, { id: 'asc' as const }];
 @Injectable()
 export class MenuRepository {
   constructor(private db: Database) {}
+  catalog(restaurantId: string) {
+    return this.db.menuCategory.findMany({
+      where: { restaurantId, items: { some: {} } },
+      orderBy,
+      select: {
+        ...category,
+        items: { where: { restaurantId }, orderBy, select: item },
+      },
+    });
+  }
+  async lockItem(
+    tx: Prisma.TransactionClient,
+    restaurantId: string,
+    id: string,
+  ) {
+    const rows = await tx.$queryRaw<
+      { available: boolean }[]
+    >`SELECT available FROM "MenuItem"
+      WHERE "restaurantId"=${restaurantId}::uuid AND id=${id}::uuid FOR SHARE`;
+    return rows[0];
+  }
   categories(restaurantId: string, page: Page) {
     return this.db.menuCategory.findMany({
       where: { restaurantId },
