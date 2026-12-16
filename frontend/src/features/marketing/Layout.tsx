@@ -23,7 +23,7 @@ const pages: Record<string, [string, string]> = {
   ],
   '/terms': [
     'Demo terms',
-    'Review the scope of the restaurant demo, proposed pricing and payment limitations.',
+    'Review the scope of the restaurant demo, free pilot access and payment limitations.',
   ],
 };
 export function Metadata() {
@@ -49,7 +49,7 @@ export function DemoLink() {
   return (
     <Button asChild className="min-h-12 px-5">
       <Link to="/book-demo">
-        Book a free demo <ArrowUpRight aria-hidden />
+        Request Demo <ArrowUpRight aria-hidden />
       </Link>
     </Button>
   );
@@ -69,7 +69,7 @@ export function Contact() {
 const links = [
   ['Features', 'features'],
   ['How it works', 'how-it-works'],
-  ['Pricing', 'pricing'],
+  ['Free pilot', 'pricing'],
   ['FAQ', 'faq'],
 ];
 function Header() {

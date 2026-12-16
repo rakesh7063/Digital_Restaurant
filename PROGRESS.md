@@ -240,3 +240,16 @@ Removed legacy console shortcuts and route metadata across the React app. Direct
 ## Local Gmail configuration follow-up
 - PASSED. Aligned the SMTP login with the configured sender, removed the duplicate API origin and retained the Vite origin. Recreated the API and verified health and Gmail SMTP authentication through the application transport.
 - MANUAL VERIFICATION REQUIRED. Confirm inbox delivery and link opening on the intended device. The verification used SMTP authentication only and sent no test message.
+
+## Demo and pilot verification
+
+Reproduced the original HTTPS job 153354013948 failure locally by delaying the recovery chunk. The old sequence left the recovery email empty with zero POSTs and zero alerts. The revised test targets the recovery form and checks the submitted address and 202 or 503 response before the original UI assertions. CI now runs both mail configurations. Added public free pilot messaging and manual onboarding and acceptance documentation. Remote deployment, external inbox and physical devices require separate evidence.
+
+### Pilot result for 480c077
+
+- PASSED. [Restaurant verification run 49782834895](https://github.com/rakesh7063/Digital_Restaurant/actions/runs/49782834895) completed every step successfully on pilot/recovery-verification-49778130514. Main has not been merged. Repeating the delayed recovery test produced one POST and one alert.
+- PASSED. Node 24 builds, lint, type checks, 16 backend unit, 55 integration and 67 frontend tests. Local Windows frontend npm ci hit a Vite file lock. npm install --no-save restored local dependencies and clean npm ci passed in CI. Backend npm ci reported 18 moderate audit findings for follow-up.
+- PASSED. Edge and CI Chrome service and React workflows, local inbox invitations, resets and demo enquiries, disabled SMTP HTTPS release, tenant and role boundaries, expiry, socket upgrade, log checks and payment through reporting. Local demo readiness returned ok. No external email delivery inferred.
+- PASSED. Restored a rehearsal pg_dump to an isolated PostgreSQL 17 container with 13 migrations, 24 public tables, seven roles and 27 foreign keys. Verified age archive checksum, decryption and byte equality independently. Temporary test stacks stopped with volumes retained.
+- BLOCKED by local-only scope. Remote DNS, trusted TLS, VPS migration, scheduled backup execution and off-host restoration remain unverified.
+- MANUAL VERIFICATION REQUIRED. Actual inbox delivery and all physical checks in docs/DEVICE_ACCEPTANCE.md remain pending before restaurant sign-off.

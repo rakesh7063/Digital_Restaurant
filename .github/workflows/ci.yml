@@ -43,6 +43,8 @@ jobs:
       - run: docker build -f Dockerfile -t restaurant-api:ci ..
 
       - name: Verify frontend
+        env:
+          VITE_DEMO_EMAIL: qa@example.com
         working-directory: frontend
         run: |
           npm ci
@@ -50,6 +52,12 @@ jobs:
           npm run typecheck
           npm test
           npm run build
+      - name: Verify onboarding and password recovery with isolated SMTP
+        working-directory: frontend
+        env:
+          NODE_ENV: test
+          BROWSER_CHANNEL: chrome
+        run: npm run test:e2e
       - name: Rehearse release on isolated HTTPS
         working-directory: .
         env:

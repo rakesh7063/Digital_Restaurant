@@ -78,3 +78,17 @@ One host is a single point of failure. Budget for off-host encrypted database ba
 3. Configure SMTP_URL with a TLS-capable mail account and percent-encoded credentials, SMTP_FROM with the authorized sender, and DEMO_NOTIFY_TO with the demo enquiry recipient. Keep them server-side. Password links go only to the relevant account email. Disable mail-provider link tracking for these messages. Restart the API after changes.
 4. With a controlled inbox, create a restaurant and confirm receipt of the setup email. Choose a password, sign in, then use Forgot password. Confirm the new password works, previous sessions lose access and a reused link fails. Verify the sender, host and spam folder. Do not save screenshots of tokens.
 5. If mail is disabled or the setup send fails, the restaurant remains saved. Restore delivery, then have the owner use Forgot password. Never create a second restaurant to retry. A recovery request returns a generic acknowledgement even for unknown emails. Monitor API warnings and mail provider errors for failed delivery.
+
+## Pilot activation
+
+Use [the VPS runbook](VPS_PILOT.md) for one HTTPS origin serving React, /api and /socket.io. Use a dedicated pilot database and keep the application at one API process. Point DNS at the approved VPS, verify certificate renewal, set APP_BASE_URL to the public origin without a trailing slash, and use the same CORS origin. Never expose the database port. Verify readiness, TLS, WebSocket upgrade and sanitized logs before printing QR codes.
+
+1. Collect consent through Request Demo. Check persistence and delivery at the configured demo mailbox. Confirm the owner's email and preferred pilot date separately.
+2. Sign in as SUPER_ADMIN. Create the restaurant with a unique slug, optional HTTPS logo and verified owner email. Keep subscription status NONE. A plan label is informational. Activation is controlled manually by the platform administrator.
+3. Have the owner redeem the private invitation and create staff with distinct roles. Verify menu dietary labels, tables and QR destination. Exercise all roles using sample data and confirm that a different tenant cannot see those orders.
+4. Before service, verify suspension blocks staff and guests on a test tenant, then reactivate and sign in again. Complete the device sheet. Keep the restaurant suspended if access must stop. No plan-based checks or scheduled expiration are required.
+5. Check the backup timer, off-host copy and a separate encrypted restore before storing real data. Record the last successful restore and the operator. Keep keys away from the VPS.
+
+### Password recovery regression
+
+The login and recovery pages both label a control Email address. A lazy route transition can retain the login form long enough for a browser test to fill it. Native required-field validation then prevents the empty recovery form from posting. Scope the field to the recovery form, register the response listener before submission and check the body and status. CI exercises both the loopback inbox (202, link redemption and login) and isolated HTTPS (503, visible unavailable alert). The rehearsal explicitly blanks SMTP settings even when host settings are present.

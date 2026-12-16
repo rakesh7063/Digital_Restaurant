@@ -7,3 +7,10 @@ coverage/
 .local/
 .idea/
 *.log
+.env
+.env.local
+.env.production
+frontend/.env.local
+backend/.env
+node_modules/
+.local/
