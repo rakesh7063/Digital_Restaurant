@@ -6,9 +6,9 @@ import { BillingModule } from './modules/billing';
 import { PaymentModule } from './modules/payment';
 import { ReportingModule } from './modules/reporting';
 import { AdminModule } from './modules/admin';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { Response, Request } from 'express';
+import type { Response, Request, NextFunction } from 'express';
 import { randomUUID } from 'node:crypto';
 import { Module, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -76,6 +76,45 @@ export async function createApp(env: Environment) {
   if (env.TRUST_INGRESS === '1')
     app.getHttpAdapter().getInstance().set('trust proxy', 1);
   app.useLogger(app.get(Logger));
+  // Only the combined Render image includes the built React application.
+  const web = resolve(__dirname, '../public');
+  if (existsSync(resolve(web, 'index.html'))) {
+    app.use((req: Request, res: Response, next: NextFunction) => {
+      if (!['GET', 'HEAD'].includes(req.method)) return next();
+      const path = req.path;
+      if (
+        path !== '/api/v1/dining/scan' &&
+        /^\/(api|socket\.io)(\/|$)/i.test(path)
+      )
+        return next();
+      if (
+        /^\/staff(\/(staff\.css|(app|manage|operations|ui)\.js))?$/.test(path)
+      )
+        return next();
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      res.setHeader('X-Frame-Options', 'DENY');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader(
+        'Content-Security-Policy',
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' " +
+          new URL(env.APP_BASE_URL).origin.replace(/^http/, 'ws') +
+          "; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+      );
+      if (path.startsWith('/assets/')) {
+        if (!/^\/assets\/[A-Za-z0-9_.-]+$/.test(path))
+          return res.sendStatus(404);
+        return res.sendFile(
+          path.slice(8),
+          { root: resolve(web, 'assets'), immutable: true, maxAge: '1y' },
+          (err) => {
+            if (err && !res.headersSent) res.sendStatus(404);
+          },
+        );
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      return res.sendFile(resolve(web, 'index.html'));
+    });
+  }
   for (const file of [
     'index.html',
     'staff.css',

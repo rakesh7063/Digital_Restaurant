@@ -253,3 +253,9 @@ Reproduced the original HTTPS job 153354013948 failure locally by delaying the r
 - PASSED. Restored a rehearsal pg_dump to an isolated PostgreSQL 17 container with 13 migrations, 24 public tables, seven roles and 27 foreign keys. Verified age archive checksum, decryption and byte equality independently. Temporary test stacks stopped with volumes retained.
 - BLOCKED by local-only scope. Remote DNS, trusted TLS, VPS migration, scheduled backup execution and off-host restoration remain unverified.
 - MANUAL VERIFICATION REQUIRED. Actual inbox delivery and all physical checks in docs/DEVICE_ACCEPTANCE.md remain pending before restaurant sign-off.
+
+## Render and Supabase demo preparation
+
+PASSED locally. Node 24 npm ci (retry after Windows file lock), Prisma deploy and status on isolated PostgreSQL with 13 migrations, backend build, lint, 16 unit and 55 integration tests. Dockerfile.render built React and Nest together. A disposable container using the Render URL fallback on port 10000 passed readiness, Edge home, owner redirect, login, recovery screen, QR entry, API and asset 404s and Socket.IO handshake checks. Existing VPS and local deployment paths remain separate.
+
+PENDING. No hosted database access or Render deployment performed. Follow docs/RENDER.md. The Free service has no working Gmail SMTP delivery. Verify the hosted URL, migrations, operator bootstrap, mail transport and devices before any restaurant rollout.
