@@ -50,7 +50,7 @@ const questions = [
   ],
   [
     'Can I try it at my restaurant?',
-    'Request a walkthrough to discuss your outlet. Pilot availability and trial terms still need confirmation.',
+    'Request a demo. Our team will confirm a start date and help set up your menu, tables and staff accounts.',
   ],
   [
     'How do I get help?',
@@ -95,7 +95,7 @@ export function HomePage() {
         >
           <div className="col-span-4 space-y-6 lg:col-span-6">
             <p className="text-xs font-bold tracking-[.16em] text-accent uppercase">
-              Restaurant management
+              Free restaurant pilot
             </p>
             <h1 className="max-w-xl text-[34px] leading-[1.07] tracking-[-.045em] sm:text-[52px] xl:text-[56px]">
               Run your restaurant from{' '}
@@ -156,16 +156,16 @@ export function HomePage() {
       <section id="pricing" tabIndex={-1} className={cn(wrap, section)}>
         <div className="flex flex-wrap items-center justify-between gap-6 rounded-3xl bg-teal-50 p-6 sm:p-12">
           <div>
-            <h2 className="font-semibold text-accent">
-              Proposed introductory plan
-            </h2>
+            <h2 className="font-semibold text-accent">Free pilot program</h2>
             <p className="my-4 text-primary">
-              <strong className="text-5xl tracking-tight">₹999</strong> / month
-              per outlet
+              <strong className="text-3xl tracking-tight">
+                Try it during service
+              </strong>
             </p>
             <p className="max-w-lg text-muted">
-              Pricing is provisional. Trials depend on pilot readiness and
-              confirmed terms.
+              Request a demo for your restaurant. We set up your team manually,
+              with all current features available to each authorized role. No
+              subscription or automatic renewal.
             </p>
           </div>
           <DemoLink />
@@ -233,8 +233,8 @@ export function Policy({ privacy = false }: { privacy?: boolean }) {
             not confirm a booking or start a subscription.
           </p>
           <p>
-            The proposed ₹999 monthly price applies per outlet. Pilot access,
-            trial conditions and final prices need separate agreement.
+            Pilot participation is free. Our team confirms onboarding directly
+            and manages access. There is no automatic renewal.
           </p>
           <p>
             Payments are recorded manually. The demo does not process payments

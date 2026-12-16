@@ -1,4 +1,9 @@
 services:
+  api:
+    environment:
+      SMTP_URL: ''
+      SMTP_FROM: ''
+      DEMO_NOTIFY_TO: ''
   db:
     ports:
       - "127.0.0.1:55439:5432"

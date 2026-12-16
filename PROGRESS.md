@@ -240,3 +240,7 @@ Removed legacy console shortcuts and route metadata across the React app. Direct
 ## Local Gmail configuration follow-up
 - PASSED. Aligned the SMTP login with the configured sender, removed the duplicate API origin and retained the Vite origin. Recreated the API and verified health and Gmail SMTP authentication through the application transport.
 - MANUAL VERIFICATION REQUIRED. Confirm inbox delivery and link opening on the intended device. The verification used SMTP authentication only and sent no test message.
+
+## Demo and pilot verification
+
+Reproduced the original HTTPS job 153354013948 failure locally by delaying the recovery chunk. The old sequence left the recovery email empty with zero POSTs and zero alerts. The revised test targets the recovery form and checks the submitted address and 202 or 503 response before the original UI assertions. CI now runs both mail configurations. Added public free pilot messaging and manual onboarding and acceptance documentation. Remote deployment, external inbox and physical devices require separate evidence.

@@ -29,3 +29,19 @@
 
 - [ ] Submit invalid contact details and omit consent. Confirm no success or notification. Then submit an authorized test enquiry. Match the reference on screen to one stored record and the received email. Check spam, sender, recipient, message integrity and receipt time. Do not count SMTP acceptance alone as inbox delivery.
 - [ ] Review the backup timestamp, TLS renewal and recovery contact. Record unresolved issues and owner approval before using the system with actual customers.
+
+## Pilot release record
+
+**MANUAL VERIFICATION REQUIRED** for every row. Record the restaurant, commit, tester, date, device and browser version. Use sample identities and redact links, tokens and guest data from evidence.
+
+| Device or workflow | Required observation | Result and evidence |
+|---|---|---|
+| Android Chrome and iPhone Safari | Scan printed codes separately, place orders and check portrait, landscape and keyboard layout | Pending |
+| Waiter phone | Receive the correct table alert, acknowledge requests, confirm order and mark served | Pending |
+| Kitchen tablet or desktop | Grant sound after a gesture, verify audible new orders, muted fallback, preparing and ready states | Pending |
+| Network interruption | Toggle Wi-Fi during an order, reconnect and confirm exactly one order, ticket and bill | Pending |
+| Cashier and thermal printer | Record manual payment once, print at actual paper width and check totals and clipping | Pending |
+| Owner and platform | Reconcile the sale, verify separate tenant access and test suspension on a test tenant | Pending |
+| External inbox | Confirm demo enquiry, invitation and password reset arrive. Redeem once and verify old sessions end | Pending |
+
+Record outstanding failures, responsible person, retest date and restaurant manager sign-off before live use.

@@ -1,5 +1,24 @@
 import { expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
+// The login form remains mounted while React loads the recovery route.
+async function requestRecovery(page, email, expectedStatus) {
+  await page.getByRole('link', { name: 'Forgot password?' }).click();
+  const form = page
+    .locator('form')
+    .filter({ has: page.getByRole('button', { name: 'Email me a link' }) });
+  const field = form.getByLabel('Email address');
+  await field.fill(email);
+  await expect(field).toHaveValue(email);
+  const response = page.waitForResponse(
+    (r) =>
+      r.request().method() === 'POST' &&
+      r.url().endsWith('/api/v1/auth/forgot-password'),
+  );
+  await form.getByRole('button', { name: 'Email me a link' }).click();
+  const result = await response;
+  expect(result.request().postDataJSON()).toEqual({ email });
+  expect(result.status()).toBe(expectedStatus);
+}
 export async function verifyPlatform(page, browser, base, seeds, mail) {
   const button = (name) => page.getByRole('button', { name, exact: true });
   const combo = (name) => page.getByRole('combobox', { name, exact: true });
@@ -68,9 +87,7 @@ export async function verifyPlatform(page, browser, base, seeds, mail) {
       };
       await save(randomUUID());
       await setup.getByText('Back to sign in').click();
-      await setup.getByText('Forgot password?').click();
-      await setup.getByLabel('Email address').fill(email);
-      await setup.getByText('Email me a link').click();
+      await requestRecovery(setup, email, 202);
       await expect(setup.getByText('Check your inbox')).toBeVisible();
       await save(password);
     } finally {
@@ -129,9 +146,7 @@ export async function verifyPlatform(page, browser, base, seeds, mail) {
   try {
     await owner.goto(base + '/login');
     if (!mail) {
-      await owner.getByText('Forgot password?').click();
-      await owner.getByLabel('Email address').fill(email);
-      await owner.getByText('Email me a link').click();
+      await requestRecovery(owner, email, 503);
       await expect(owner.getByRole('alert')).toContainText('unavailable');
       console.log('Platform checks passed with email disabled');
       return;

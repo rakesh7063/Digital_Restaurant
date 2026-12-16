@@ -1,4 +1,13 @@
 # Digital Restaurant
+
+## Free restaurant pilot
+
+Select **Request Demo** on the home page. The team confirms fit and schedules onboarding manually. Enquiries do not create accounts. A platform administrator creates each restaurant and can suspend or restore access. Pilot restaurants use the full MVP through their assigned roles. There is no automatic expiry, renewal or subscription checkout.
+
+- [Single-host VPS setup and recovery](docs/VPS_PILOT.md)
+- [Pilot activation and release checks](docs/DEPLOYMENT.md#pilot-activation)
+- [Device and restaurant sign-off](docs/DEVICE_ACCEPTANCE.md)
+
 One NestJS application with PostgreSQL 17 serves the diner and staff interfaces. Customers check in by QR, submit orders and follow kitchen progress. Staff manage tables, confirm orders, cook, serve, issue bills, record manual payments and review reports.
 
 ## Run with Docker Desktop and Node 24

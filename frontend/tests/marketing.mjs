@@ -23,6 +23,12 @@ export async function verifyMarketing(browser, base, db, expectMail) {
     await expect(page.getByRole('heading', { level: 1 })).toContainText(
       'Run your restaurant',
     );
+    await expect(
+      page.getByRole('heading', { name: 'Free pilot program' }),
+    ).toBeVisible();
+    await expect(
+      page.locator('main').getByRole('link', { name: 'Request Demo' }).first(),
+    ).toHaveAttribute('href', '/book-demo');
     await page.evaluate(() => document.fonts.ready);
     await fits();
     if (process.env.SCREENSHOTS)
