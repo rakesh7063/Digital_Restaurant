@@ -9,8 +9,13 @@ import {
   Query,
 } from '@nestjs/common';
 import { PaymentMethod } from '@prisma/client';
-import { ApiTags, ApiBearerAuth, ApiProperty } from '@nestjs/swagger';
-import { IsEnum, IsUUID, Matches } from 'class-validator';
+import {
+  ApiTags,
+  ApiBearerAuth,
+  ApiProperty,
+  ApiPropertyOptional,
+} from '@nestjs/swagger';
+import { IsEnum, IsUUID, Matches, IsOptional } from 'class-validator';
 import { Database, DatabaseModule } from '../../database/database.module';
 import { Page, paginate, windowFor } from '../../common/input';
 import { CurrentTenant, CurrentUser, Principal, Roles } from '../auth';
@@ -18,6 +23,10 @@ import { Operations } from '../notification';
 import { TableService } from '../table';
 
 class RecordPayment {
+  @ApiPropertyOptional({ maxLength: 64 })
+  @IsOptional()
+  @Matches(/^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,63}$/)
+  reference?: string;
   @ApiProperty() @IsUUID() billId!: string;
   @ApiProperty({ enum: PaymentMethod })
   @IsEnum(PaymentMethod)
@@ -33,7 +42,10 @@ class PaymentService {
     private ops: Operations,
     private tables: TableService,
   ) {}
-  record(actor: Principal, { billId, method, amount }: RecordPayment) {
+  record(
+    actor: Principal,
+    { billId, method, amount, reference }: RecordPayment,
+  ) {
     const { restaurantId } = actor;
     return this.ops.change(
       restaurantId,
@@ -58,6 +70,7 @@ class PaymentService {
             billId,
             amount: bill.total,
             method,
+            reference: reference?.trim(),
             recordedBy: actor.id,
           },
         });

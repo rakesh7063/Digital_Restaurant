@@ -1,0 +1,502 @@
+import { DishArt, StageArt } from './Art';
+import type { Selection } from './api';
+import { Dietary } from '@/components/Dietary';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Check, Minus, Plus, Search, ShoppingBag } from 'lucide-react';
+import { Button, Card, Input } from '@/components/ui';
+import { cn } from '@/lib/utils';
+import { inr, type Cart, type Menu, type Order, type Bill } from './api';
+
+type Adjust = (id: string, quantity: number, selection?: Selection) => void;
+function Controls({
+  id,
+  name,
+  count,
+  adjust,
+}: {
+  id: string;
+  name: string;
+  count: number;
+  adjust: Adjust;
+}) {
+  if (!count)
+    return (
+      <Button
+        className="scroll-mb-24"
+        aria-label={'Add ' + name}
+        onClick={() => adjust(id, 1)}
+      >
+        Add <Plus />
+      </Button>
+    );
+  return (
+    <div className="inline-flex scroll-mb-24 items-center gap-2 rounded-xl bg-teal-50 text-accent">
+      <Button
+        variant="ghost"
+        className="w-11"
+        aria-label={'Decrease ' + name}
+        onClick={() => adjust(id, count - 1)}
+      >
+        <Minus />
+      </Button>
+      <strong>{count}</strong>
+      <Button
+        variant="ghost"
+        className="w-11"
+        disabled={count >= 99}
+        aria-label={'Increase ' + name}
+        onClick={() => adjust(id, count + 1)}
+      >
+        <Plus />
+      </Button>
+    </div>
+  );
+}
+
+type Dish = Menu['categories'][number]['items'][number];
+function DishOptions({
+  item,
+  cart,
+  adjust,
+}: {
+  item: Dish;
+  cart?: Cart;
+  adjust?: Adjust;
+}) {
+  const sizes = item.sizes ?? [],
+    extras = item.extras ?? [];
+  const [size, pick] = useState(sizes[0]?.name);
+  const [chosen, select] = useState<string[]>([]);
+  const selected = sizes.find((o) => o.name === size);
+  const line = cart?.items.find(
+    (i) =>
+      i.menuItemId === item.id &&
+      i.size === size &&
+      JSON.stringify(i.extras ?? []) === JSON.stringify(chosen),
+  );
+  const cents = (price: string) => BigInt(price.replace('.', ''));
+  const amount = [
+    item.price,
+    selected?.price ?? '0.00',
+    ...extras.filter((o) => chosen.includes(o.name)).map((o) => o.price),
+  ].reduce((n, v) => n + cents(v), 0n);
+  const unit = inr(
+    String(amount / 100n) + '.' + String(amount % 100n).padStart(2, '0'),
+  );
+  const name = [item.name, size, ...chosen].filter(Boolean).join(' ');
+  return (
+    <div className="clear-both space-y-3 pt-3">
+      {!!sizes.length && (
+        <fieldset className="min-w-0">
+          <legend className="mb-2 text-sm font-bold">Choose a size</legend>
+          <div className="flex flex-wrap gap-2">
+            {sizes.map((o) => (
+              <button
+                type="button"
+                key={o.name}
+                aria-pressed={size === o.name}
+                onClick={() => pick(o.name)}
+                className="option-chip size-chip"
+                data-size={o.name.toLowerCase()}
+              >
+                {o.name}
+                <small>
+                  {Number(o.price) ? '+' + inr(o.price) : 'Base price'}
+                </small>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      {!!extras.length && (
+        <fieldset className="min-w-0">
+          <legend className="mb-2 text-sm font-bold">
+            Extras <span className="font-normal text-muted">per item</span>
+          </legend>
+          <div className="flex flex-wrap gap-2">
+            {extras.map((o) => (
+              <button
+                type="button"
+                key={o.name}
+                aria-pressed={chosen.includes(o.name)}
+                onClick={() =>
+                  select((current) =>
+                    current.includes(o.name)
+                      ? current.filter((n) => n !== o.name)
+                      : [...current, o.name].sort(),
+                  )
+                }
+                className="option-chip"
+                data-topping={o.name.toLowerCase()}
+              >
+                {chosen.includes(o.name) ? (
+                  <Check size={15} />
+                ) : (
+                  <Plus size={15} />
+                )}
+                {o.name}
+                <small>{Number(o.price) ? '+' + inr(o.price) : 'Free'}</small>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+        <strong className="text-lg" aria-live="polite">
+          {unit}
+        </strong>
+        {!item.available ? (
+          <span className="text-orange-900">Sold out</span>
+        ) : (
+          adjust && (
+            <Controls
+              id={item.id}
+              name={name}
+              count={line?.quantity ?? 0}
+              adjust={(id, n) =>
+                adjust(id, n, { size, extras: chosen, lineId: line?.lineId })
+              }
+            />
+          )
+        )}
+      </div>
+    </div>
+  );
+}
+export function Catalog({
+  menu,
+  cart,
+  adjust,
+}: {
+  menu: Menu;
+  cart?: Cart;
+  adjust?: Adjust;
+}) {
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('');
+  const query = search.trim().toLowerCase();
+  const groups = menu.categories
+    .filter((c) => !category || category === c.id)
+    .map((c) => ({
+      ...c,
+      items: c.items.filter((i) =>
+        (i.name + ' ' + (i.description ?? '')).toLowerCase().includes(query),
+      ),
+    }))
+    .filter((c) => c.items.length);
+  return (
+    <section className="min-w-0 space-y-5" aria-label="Menu">
+      <div className="relative">
+        <Search className="absolute top-3 left-3 text-muted" />
+        <Input
+          className="pl-12"
+          type="search"
+          aria-label="Search dishes"
+          placeholder="Search dishes or ingredients"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </div>
+      <div className="flex gap-2 overflow-x-auto p-1">
+        {[{ name: 'All', id: '' }, ...menu.categories].map((c) => (
+          <Button
+            key={c.id}
+            aria-pressed={c.id === category}
+            variant={c.id === category ? 'default' : 'outline'}
+            className="shrink-0 rounded-full"
+            onClick={() => setCategory(c.id)}
+          >
+            {c.name}
+          </Button>
+        ))}
+      </div>
+      {!groups.length && (
+        <Card role="status">
+          {query || category
+            ? 'No dishes match your selection.'
+            : 'There are no dishes on this menu yet.'}
+        </Card>
+      )}
+      {groups.map((c) => (
+        <section key={c.id}>
+          <h2 className="mb-3 text-xl font-bold text-primary">{c.name}</h2>
+          <div className="space-y-3">
+            {c.items.map((item) => (
+              <Card key={item.id} className="menu-dish rounded-3xl p-5">
+                <DishArt
+                  key={item.imageUrl}
+                  name={item.name}
+                  photo={item.imageUrl}
+                />
+                <h3 className="font-semibold">{item.name}</h3>
+                <Dietary value={item.dietary} />
+                {item.description && (
+                  <p className="mt-1 text-sm leading-relaxed text-muted">
+                    {item.description}
+                  </p>
+                )}
+                {item.sizes?.length || item.extras?.length ? (
+                  <DishOptions
+                    key={JSON.stringify([item.sizes, item.extras])}
+                    item={item}
+                    cart={cart}
+                    adjust={adjust}
+                  />
+                ) : (
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                    <strong>{inr(item.price)}</strong>
+                    {!item.available ? (
+                      <span className="rounded-full bg-orange-50 px-3 py-2 text-sm font-semibold text-orange-900">
+                        Sold out
+                      </span>
+                    ) : (
+                      adjust && (
+                        <Controls
+                          id={item.id}
+                          name={item.name}
+                          count={
+                            cart?.items.find(
+                              (i) =>
+                                i.menuItemId === item.id &&
+                                !i.size &&
+                                !i.extras?.length,
+                            )?.quantity ?? 0
+                          }
+                          adjust={adjust}
+                        />
+                      )
+                    )}
+                  </div>
+                )}
+              </Card>
+            ))}
+          </div>
+        </section>
+      ))}
+    </section>
+  );
+}
+export function Basket({
+  cart,
+  adjust,
+  place,
+  notes = '',
+  onNotes,
+  retry,
+}: {
+  cart: Cart;
+  adjust: Adjust;
+  place?: () => void;
+  notes?: string;
+  onNotes?: (value: string) => void;
+  retry: boolean;
+}) {
+  const blocked = cart.items.some((i) => !i.available);
+  return (
+    <Card className="space-y-5 p-5">
+      <h2 className="flex items-center gap-2 text-xl font-bold">
+        <ShoppingBag />
+        Your order
+      </h2>
+      {!retry && !cart.count && (
+        <p>Your cart is empty. Add a dish from the menu.</p>
+      )}
+      {cart.items.map((i) => (
+        <div
+          key={i.lineId ?? i.menuItemId}
+          className="space-y-2 border-b border-border pb-4"
+        >
+          <h3 className="font-semibold">{i.name}</h3>
+          <p className="text-sm text-muted">
+            {i.quantity} × {inr(i.unitPrice)}
+          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {i.available ? (
+              <strong>{inr(i.lineTotal)}</strong>
+            ) : (
+              <span className="text-red-800">Sold out · excluded</span>
+            )}
+            {place &&
+              !retry &&
+              (i.available ? (
+                <Controls
+                  id={i.menuItemId}
+                  name={i.name}
+                  count={i.quantity}
+                  adjust={(id, n) =>
+                    i.lineId ? adjust(id, n, i) : adjust(id, n)
+                  }
+                />
+              ) : (
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    i.lineId
+                      ? adjust(i.menuItemId, 0, i)
+                      : adjust(i.menuItemId, 0)
+                  }
+                >
+                  Remove
+                </Button>
+              ))}
+          </div>
+        </div>
+      ))}
+      {place && onNotes && (cart.count > 0 || retry) && (
+        <div className="space-y-2">
+          <label htmlFor="kitchen-notes" className="block font-semibold">
+            Kitchen notes (optional)
+          </label>
+          <textarea
+            id="kitchen-notes"
+            rows={2}
+            maxLength={300}
+            className="block w-full resize-y rounded-xl border border-border p-3 text-base focus:ring-2 focus:ring-teal-700"
+            placeholder="For example, less spicy"
+            value={notes}
+            readOnly={retry}
+            aria-describedby="notes-hint"
+            onChange={(event) => onNotes(event.target.value)}
+          />
+          <div
+            id="notes-hint"
+            className="flex justify-between gap-2 text-sm text-muted"
+          >
+            <span>
+              {retry
+                ? 'Saved with your original order.'
+                : 'Applies to the whole order.'}
+            </span>
+            <span>{notes.length}/300</span>
+          </div>
+        </div>
+      )}
+      {!retry && (
+        <div className="flex justify-between gap-2 font-bold">
+          <span>Subtotal</span>
+          {inr(cart.subtotal)}
+        </div>
+      )}
+      {place ? (
+        <>
+          <p className="text-sm text-muted">
+            For allergies, speak to your waiter before ordering.
+          </p>
+          <div className="sticky bottom-0 bg-white py-2">
+            <Button
+              className="w-full"
+              disabled={!retry && (!cart.quote || blocked)}
+              onClick={place}
+            >
+              {retry ? 'Retry same order' : 'Place order'}
+            </Button>
+          </div>
+        </>
+      ) : (
+        <Button asChild className="w-full">
+          <Link to="/guest/cart">View cart</Link>
+        </Button>
+      )}
+    </Card>
+  );
+}
+const stages = {
+  PENDING: 'Awaiting confirmation',
+  CONFIRMED: 'Confirmed',
+  PREPARING: 'Preparing',
+  READY: 'Ready',
+  SERVED: 'Served',
+};
+export const label = (s: Order['status']) =>
+  s === 'REJECTED' ? 'Declined' : stages[s];
+function Lines({ data }: { data: Order | Bill }) {
+  return (
+    <div className="space-y-3 border-t border-border pt-4">
+      {data.items.map((item, index) => (
+        <p key={index} className="flex justify-between gap-4">
+          <span>
+            {item.quantity} × {item.name}
+          </span>
+          {inr(item.lineTotal)}
+        </p>
+      ))}
+      {'subtotal' in data && data.subtotal && data.tax && data.discount && (
+        <>
+          <p className="flex justify-between">
+            Subtotal <span>{inr(data.subtotal)}</span>
+          </p>
+          <p className="flex justify-between">
+            Discount <span>{inr(data.discount)}</span>
+          </p>
+          <p className="flex justify-between">
+            Tax <span>{inr(data.tax)}</span>
+          </p>
+        </>
+      )}
+      <p className="flex justify-between gap-3 font-bold">
+        Total <span>{inr(data.total)}</span>
+      </p>
+    </div>
+  );
+}
+export function Tracking({ order }: { order: Order }) {
+  const index = Object.keys(stages).indexOf(order.status);
+  return (
+    <Card className="space-y-5">
+      <StageArt state={order.status} />
+      <h2 className="text-xl font-bold">Order #{order.number}</h2>
+      <p role="status" className="font-semibold text-accent">
+        {label(order.status)}
+      </p>
+      {index < 0 ? (
+        <p>
+          {order.rejectionReason || 'Please ask a waiter about this order.'}
+        </p>
+      ) : (
+        <ol className="space-y-3">
+          {Object.values(stages).map((title, i) => (
+            <li
+              key={title}
+              aria-current={i === index ? 'step' : undefined}
+              className={cn(
+                'flex items-center gap-3 text-muted',
+                i <= index && 'text-accent',
+                i === index && 'font-bold',
+              )}
+            >
+              <span
+                className={cn(
+                  'grid size-6 place-items-center rounded-full bg-background',
+                  i <= index && 'bg-accent text-white',
+                )}
+              >
+                {i < index ? <Check size={16} /> : i + 1}
+              </span>
+              {title}
+            </li>
+          ))}
+        </ol>
+      )}
+      {order.notes && (
+        <p className="break-words whitespace-pre-wrap">Notes · {order.notes}</p>
+      )}
+      <Lines data={order} />
+    </Card>
+  );
+}
+export function Receipt({ bill }: { bill: Bill }) {
+  return (
+    <Card className="space-y-4">
+      <h2 className="text-xl font-bold">Bill #{bill.number}</h2>
+      <Lines data={bill} />
+      <p role="status" className="font-semibold text-accent">
+        {bill.payment ? 'Paid by ' + bill.payment.method : 'Pay at the counter'}
+      </p>
+      <p className="text-sm text-muted">
+        Payments are recorded manually by staff. This page does not collect
+        money.
+      </p>
+    </Card>
+  );
+}

@@ -1,6 +1,6 @@
 export const $ = (s) => document.querySelector(s);
 export const state = {};
-const key = 'staff-session';
+const key = sessionStorage.getItem('platform-session') ? 'platform-session' : 'staff-session';
 export function store(pair) {
   state.pair = pair;
   if (pair) sessionStorage.setItem(key, JSON.stringify(pair));

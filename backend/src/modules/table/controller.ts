@@ -15,7 +15,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags, ApiProduces } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
-import { Roles, CurrentTenant, Public } from '../auth';
+import { Roles, CurrentTenant, Public, CurrentUser, Principal } from '../auth';
 import { Page } from '../../common/input';
 import { TableService, DiningContext } from './service';
 import { CreateTable, UpdateTable, Scan } from './dto';
@@ -89,14 +89,21 @@ export class TableController {
   ) {
     return this.service.rotate(tenant, id);
   }
-  @Roles('RESTAURANT_OWNER', 'MANAGER', 'WAITER')
+  @Roles('RESTAURANT_OWNER', 'MANAGER', 'WAITER', 'CASHIER')
   @Post('sessions/:sessionId/close')
   @HttpCode(204)
   close(
+    @CurrentUser() actor: Principal,
     @CurrentTenant() tenant: string,
     @Param('sessionId', ParseUUIDPipe) sessionId: string,
   ) {
-    return this.service.close(tenant, sessionId);
+    return this.service.close(
+      tenant,
+      sessionId,
+      !actor.roles.some((r) =>
+        ['RESTAURANT_OWNER', 'MANAGER', 'WAITER'].includes(r),
+      ),
+    );
   }
 }
 
@@ -132,14 +139,14 @@ export class DiningController {
   @Post('preview')
   @HttpCode(200)
   preview(@Body() body: Scan) {
-    return this.service.preview(body.code);
+    return this.service.preview(body.code, body.slug);
   }
   @Public()
   @UseGuards(ThrottlerGuard)
   @Post('sessions')
   @Header('Cache-Control', 'no-store')
   start(@Body() body: Scan) {
-    return this.service.start(body.code);
+    return this.service.start(body.code, body.slug);
   }
   @RequiresDining()
   @Get('session')

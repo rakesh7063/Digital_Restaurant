@@ -10,6 +10,10 @@ const item = {
   categoryId: true,
   available: true,
   price: true,
+  sizes: true,
+  extras: true,
+  dietary: true,
+  imageUrl: true,
   description: true,
 };
 const key = (restaurantId: string, id: string) => ({
@@ -35,8 +39,14 @@ export class MenuRepository {
     id: string,
   ) {
     const rows = await tx.$queryRaw<
-      { available: boolean }[]
-    >`SELECT available FROM "MenuItem"
+      {
+        available: boolean;
+        name: string;
+        price: Prisma.Decimal;
+        sizes: Prisma.JsonValue;
+        extras: Prisma.JsonValue;
+      }[]
+    >`SELECT available, name, price, sizes, extras FROM "MenuItem"
       WHERE "restaurantId"=${restaurantId}::uuid AND id=${id}::uuid FOR SHARE`;
     return rows[0];
   }
@@ -85,12 +95,22 @@ export class MenuRepository {
     });
   }
   addItem(restaurantId: string, input: ItemInput) {
-    const { categoryId, name, description, available, price } = input;
+    const { categoryId, name, description, imageUrl, available, price } = input;
     return this.db.menuItem.create({
       data: {
         category: { connect: key(restaurantId, categoryId) },
         name,
         description,
+        sizes: input.sizes?.map((o) => ({
+          name: o.name,
+          price: new Prisma.Decimal(o.price).toFixed(2),
+        })),
+        extras: input.extras?.map((o) => ({
+          name: o.name,
+          price: new Prisma.Decimal(o.price).toFixed(2),
+        })),
+        dietary: input.dietary,
+        imageUrl,
         available,
         price: new Prisma.Decimal(price),
       },
@@ -98,7 +118,7 @@ export class MenuRepository {
     });
   }
   editItem(restaurantId: string, id: string, input: EditItem) {
-    const { categoryId, name, description, available, price } = input;
+    const { categoryId, name, description, imageUrl, available, price } = input;
     return this.db.menuItem.update({
       where: key(restaurantId, id),
       data: {
@@ -107,6 +127,16 @@ export class MenuRepository {
           : undefined,
         name,
         description,
+        sizes: input.sizes?.map((o) => ({
+          name: o.name,
+          price: new Prisma.Decimal(o.price).toFixed(2),
+        })),
+        extras: input.extras?.map((o) => ({
+          name: o.name,
+          price: new Prisma.Decimal(o.price).toFixed(2),
+        })),
+        dietary: input.dietary,
+        imageUrl,
         available,
         price: price === undefined ? undefined : new Prisma.Decimal(price),
       },

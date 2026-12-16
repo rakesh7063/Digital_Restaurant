@@ -1,0 +1,3 @@
+infrastructure/*.sh text eol=lf
+infrastructure/*.timer text eol=lf
+infrastructure/*.service text eol=lf

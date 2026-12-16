@@ -1,0 +1,160 @@
+import { expect } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+export async function verifyOwner(browser, base, credentials, errors) {
+  const p = await browser.newPage({ viewport: { width: 1440, height: 950 } });
+  p.on('pageerror', (e) => errors.push(e.message));
+  p.setDefaultTimeout(12000);
+  const btn = (name) => p.getByRole('button', { name, exact: true });
+  const field = (name) => p.getByLabel(name, { exact: true });
+  const link = (name) => p.getByRole('link', { name, exact: true }).click();
+  const dialog = p.getByRole('dialog');
+  const save = async () => {
+    await btn('Save').click();
+    await expect(dialog).toHaveCount(0);
+  };
+  await p.goto(base + '/login');
+  await p.evaluate(
+    (c) => sessionStorage.setItem('staff-session', JSON.stringify(c)),
+    credentials,
+  );
+  await p.goto(base + '/owner/dashboard');
+  await expect(p.getByText('Recorded sales')).toBeVisible({ timeout: 12000 });
+  const main = p.locator('main');
+  for (const label of [
+    '₹300.00',
+    '₹150.00',
+    '₹251.00',
+    '₹49.00',
+    'Masala Dosa',
+    'Filter Coffee',
+  ])
+    await expect(main).toContainText(label);
+  await p.locator('.recharts-surface').first().waitFor();
+  async function fits(section) {
+    for (const width of [360, 768, 1440]) {
+      await p.setViewportSize({ width, height: 950 });
+      await expect
+        .poll(() =>
+          p.evaluate(
+            () => document.documentElement.scrollWidth - window.innerWidth,
+          ),
+        )
+        .toBe(0);
+      if (process.env.SCREENSHOTS)
+        await p.screenshot({
+          path:
+            process.env.SCREENSHOTS +
+            '/owner-' +
+            section +
+            '-' +
+            width +
+            '.png',
+          mask: [p.locator('main header')],
+        });
+    }
+  }
+  await fits('dashboard');
+  await link('Sales reports');
+  await expect(p.getByRole('table')).toContainText('Garden 1');
+  await fits('reports');
+  await field('From').fill('2020-01-01');
+  await field('To').fill('2020-01-02');
+  await btn('Apply dates').click();
+  await expect(p.getByText('No recorded sales for these dates.')).toBeVisible();
+  await btn('Today').click();
+  await expect(main).toContainText('₹300.00');
+  await link('Menu');
+  await btn('Add category').click();
+  await field('Category name').fill('Specials');
+  await save();
+  await btn('Specials').click();
+  await btn('Add dish').click();
+  await field('Dish name').fill('Ginger pizza');
+  await btn('Use pizza options').click();
+  await field('Extra 2 surcharge').fill('12');
+  await p.getByLabel('Dietary classification').selectOption('VEGETARIAN');
+  await field('Price (₹)').fill('25');
+  await save();
+  await btn('Edit Ginger pizza').click();
+  await expect(field('Extra 2 surcharge')).toHaveValue('12.00');
+  await expect(p.getByLabel('Dietary classification')).toHaveValue(
+    'VEGETARIAN',
+  );
+  await p.getByLabel('Dietary classification').selectOption('UNKNOWN');
+  await field('Price (₹)').fill('27.50');
+  await save();
+  await expect(main).toContainText('₹27.50');
+  await btn('Mark sold out').click();
+  await btn('Make available').waitFor();
+  await p.reload();
+  await field('Find dishes').fill('Ginger');
+  await btn('Make available').waitFor();
+  await fits('menu');
+  await link('Tables & QR');
+  await btn('Add table').click();
+  await field('Table name').fill('Roof');
+  await save();
+  await btn('Edit Roof').click();
+  await field('Seats').fill('8');
+  await save();
+  await expect(main).toContainText('8 seats');
+  await btn('QR for Roof').click();
+  const img = dialog.getByRole('img');
+  await img.waitFor();
+  if (base.startsWith('https:')) {
+    await expect(dialog.getByText(base, { exact: true })).toBeVisible();
+    await expect(dialog.getByRole('alert')).toContainText(
+      'only works on this device',
+    );
+  }
+  const old = await img.getAttribute('src');
+  const download = p.waitForEvent('download');
+  await btn('Download PNG').click();
+  expect((await download).suggestedFilename()).toMatch(/\.png$/);
+  await p.evaluate(() => (window.print = () => (window.printed = true)));
+  await btn('Print QR').click();
+  expect(await p.evaluate(() => window.printed)).toBe(true);
+  await p.emulateMedia({ media: 'print' });
+  await expect(img).toBeVisible();
+  await p.emulateMedia({ media: 'screen' });
+  p.once('dialog', (d) => d.accept());
+  await btn('Replace QR').click();
+  await expect
+    .poll(async () => (await img.getAttribute('src')) !== old)
+    .toBe(true);
+  await btn('Cancel').click();
+  await link('Team');
+  await btn('Add staff').click();
+  await field('Display name').fill('Evening shift');
+  await field('Email').fill(randomUUID() + '@example.com');
+  await field('Password (12 or more characters)').fill(randomUUID());
+  await dialog.getByRole('combobox', { name: 'Role' }).selectOption('CASHIER');
+  await save();
+  await btn('Edit Evening shift').click();
+  await dialog
+    .getByRole('combobox', { name: 'Role' })
+    .selectOption('KITCHEN_STAFF');
+  await field('Active').uncheck();
+  await save();
+  const updated = btn('Edit Evening shift').locator('..');
+  await expect(updated).toContainText('Kitchen staff');
+  await expect(updated).toContainText('Inactive');
+  await link('Settings');
+  await field('Address').fill('Garden Road');
+  await field('Restaurant name').fill('Garden Cafe');
+  await field('Time zone').fill('UTC');
+  await btn('Save profile').click();
+  await expect(p.getByText('Changes saved')).toBeVisible();
+  await field('Tax (%)').fill('5.25');
+  await field('Discount (%)').fill('2');
+  await btn('Save rates').click();
+  await expect(p.getByText('Changes saved')).toHaveCount(2);
+  await p.reload();
+  await expect(field('Tax (%)')).toHaveValue('5.25');
+  await expect(field('Discount (%)')).toHaveValue('2');
+  await expect(field('Address')).toHaveValue('Garden Road');
+  await expect(field('Restaurant name')).toHaveValue('Garden Cafe');
+  await expect(field('Time zone')).toHaveValue('UTC');
+  await p.close();
+  console.log('Owner sales, history, menu, QR, staff and settings passed');
+}

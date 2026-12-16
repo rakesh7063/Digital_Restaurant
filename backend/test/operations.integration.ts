@@ -1,6 +1,8 @@
+import { inbox } from './inbox';
+let mail: Awaited<ReturnType<typeof inbox>>;
 import { INestApplication } from '@nestjs/common';
 import { randomUUID, randomBytes } from 'node:crypto';
-import { hash } from 'argon2';
+import { hash, verify } from 'argon2';
 import { RoleName } from '@prisma/client';
 import { io, Socket } from 'socket.io-client';
 import request from 'supertest';
@@ -63,8 +65,13 @@ async function setup(t = a) {
   };
 }
 beforeAll(async () => {
+  mail = await inbox();
   app = await createApp(
-    validate({ ...fixture, DATABASE_URL: process.env.DATABASE_URL }),
+    validate({
+      ...fixture,
+      ...mail.settings,
+      DATABASE_URL: process.env.DATABASE_URL,
+    }),
   );
   await app.listen(0, '127.0.0.1');
   db = app.get(Database);
@@ -98,6 +105,7 @@ beforeAll(async () => {
   admin = await user(b, 'SUPER_ADMIN');
 });
 afterAll(async () => {
+  await mail?.close();
   const where = { restaurantId: { in: tenants } };
   if (db)
     await db.$transaction([
@@ -117,6 +125,88 @@ afterAll(async () => {
       db.restaurant.deleteMany({ where: { id: { in: tenants } } }),
     ]);
   await app?.close();
+});
+test('distinct pizza combinations, canonical extras, repricing and frozen kitchen and bill lines', async () => {
+  const { guest, token, sessionId } = await setup();
+  await api()
+    .delete('/api/v1/dining/cart')
+    .auth(token, { type: 'bearer' })
+    .expect(200);
+  const sizes = [
+    { name: 'Small', price: '0' },
+    { name: 'Large', price: '50' },
+  ];
+  const extras = [
+    { name: 'Cheese', price: '15.50' },
+    { name: 'Onion', price: '5' },
+  ];
+  const input = { name: 'Pizza', price: '100', categoryId: a, sizes, extras };
+  for (const bad of [
+    { sizes: [sizes[1]] },
+    { extras: [extras[0], extras[0]] },
+    { extras: [{ name: 'X', price: '-1' }] },
+  ])
+    await as(owner)
+      .post('menu/items', { ...input, ...bad })
+      .expect(400);
+  const { body: dish } = await as(owner).post('menu/items', input).expect(201);
+  const path = 'dining/cart/items/' + dish.id;
+  await guest.put(path, { quantity: 1, size: 'XL' }).expect(409);
+  await guest.put(path, { quantity: 1, extras: ['Missing'] }).expect(409);
+  await guest
+    .put(path, { quantity: 1, extras: ['Cheese', 'Cheese'] })
+    .expect(400);
+  await guest.put(path, { quantity: 1, size: 'Small' }).expect(200);
+  await guest
+    .put(path, { quantity: 1, size: 'Large', extras: ['Onion', 'Cheese'] })
+    .expect(200);
+  const { body: cart } = await guest
+    .put(path, { quantity: 2, size: 'Large', extras: ['Cheese', 'Onion'] })
+    .expect(200);
+  expect(cart.items).toHaveLength(2);
+  expect(cart.subtotal).toBe('441.00');
+  const patch = (price: string) =>
+    api()
+      .patch('/api/v1/menu/items/' + dish.id)
+      .auth(owner, { type: 'bearer' })
+      .send({ extras: [{ name: 'Cheese', price }, extras[1]] })
+      .expect(200);
+  await patch('16.00');
+  const requestId = randomUUID();
+  await guest
+    .post('dining/orders', { requestId, quote: cart.quote })
+    .expect(409);
+  const updated = await guest.get('dining/cart');
+  const { body: order } = await guest
+    .post('dining/orders', { requestId, quote: updated.body.quote })
+    .expect(201);
+  expect(order.total).toBe('442.00');
+  await patch('50');
+  const ticket = (
+    await as(waiter)
+      .post('orders/' + order.id + '/confirm')
+      .expect(201)
+  ).body;
+  const board = await as(kitchen).get('kitchen/tickets');
+  expect(board.text).toContain('Pizza / Large / + Cheese / + Onion');
+  for (const step of ['start', 'ready'])
+    await as(kitchen)
+      .post('kitchen/tickets/' + ticket.id + '/' + step)
+      .expect(201);
+  await as(waiter)
+    .post('orders/' + order.id + '/serve')
+    .expect(201);
+  const { body: bill } = await as(cashier)
+    .post('bills', { sessionId })
+    .expect(201);
+  expect(bill.items).toHaveLength(2);
+  expect(bill.total).toBe('442.00');
+  expect(bill.items).toContainEqual(
+    expect.objectContaining({
+      name: 'Pizza / Large / + Cheese / + Onion',
+      unitPrice: '171.00',
+    }),
+  );
 });
 test('stale and unavailable carts roll back without deleting lines', async () => {
   const { guest, item, order } = await setup();
@@ -174,6 +264,18 @@ test('concurrent retries, isolated kitchen workflow, frozen prices and single se
   await as(waiter)
     .post('orders/' + id + '/serve')
     .expect(409);
+  const board = async (token: string) =>
+    (await as(token).get('kitchen/tickets').expect(200)).body.find(
+      (row: { id: string }) => row.id === ticket.id,
+    );
+  expect(await board(kitchen)).toMatchObject({
+    status: 'CONFIRMED',
+    startedAt: null,
+    readyAt: null,
+  });
+  expect(await board(foreign)).toBeUndefined();
+  await as(waiter).get('kitchen/tickets').expect(403);
+  await as(kitchen).get('bills').expect(403);
   const url = 'kitchen/tickets/' + ticket.id;
   await as(foreign)
     .post(url + '/start')
@@ -184,12 +286,31 @@ test('concurrent retries, isolated kitchen workflow, frozen prices and single se
   await as(kitchen)
     .post(url + '/start')
     .expect(201);
+  const cooking = await board(kitchen);
+  expect(cooking).toMatchObject({
+    status: 'PREPARING',
+    startedAt: expect.any(String),
+    readyAt: null,
+  });
+  await as(kitchen)
+    .post(url + '/start')
+    .expect(409);
   await as(kitchen)
     .post(url + '/ready')
     .expect(201);
+  const ready = await board(kitchen);
+  expect(ready).toMatchObject({
+    status: 'READY',
+    startedAt: cooking.startedAt,
+    readyAt: expect.any(String),
+  });
+  expect(Date.parse(ready.readyAt)).toBeGreaterThanOrEqual(
+    Date.parse(cooking.startedAt),
+  );
   await as(waiter)
     .post('orders/' + id + '/serve')
     .expect(201);
+  expect(await board(kitchen)).toBeUndefined();
   await db.menuItem.update({
     where: { id: item.id },
     data: { price: '200.00' },
@@ -203,7 +324,23 @@ test('concurrent retries, isolated kitchen workflow, frozen prices and single se
   await as(foreign)
     .get('bills/' + bill.id)
     .expect(404);
-  const payment = { billId: bill.id, method: 'UPI', amount: '39.45' };
+  expect(bill).toMatchObject({
+    subtotal: '39.45',
+    tax: '0.00',
+    discount: '0.00',
+  });
+  await as(cashier)
+    .post('tables/sessions/' + sessionId + '/close')
+    .expect(409);
+  const payment = {
+    billId: bill.id,
+    method: 'UPI',
+    amount: '39.45',
+    reference: 'UPI-123',
+  };
+  await as(cashier)
+    .post('payments', { ...payment, reference: 'x'.repeat(65) })
+    .expect(400);
   await as(waiter).post('payments', payment).expect(403);
   await as(cashier)
     .post('payments', { ...payment, amount: '0.01' })
@@ -219,10 +356,51 @@ test('concurrent retries, isolated kitchen workflow, frozen prices and single se
   expect((await as(owner).get(report).expect(200)).body.revenue).toBe('39.45');
   expect((await as(foreign).get(report).expect(200)).body.revenue).toBe('0.00');
   await as(waiter).get(report).expect(403);
-  await as(waiter)
+  const local = 'reports/sales?local=1&from=2025-12-02&to=2025-12-02';
+  await db.restaurantSettings.upsert({
+    where: { restaurantId: a },
+    update: { timeZone: 'Asia/Kolkata' },
+    create: { restaurantId: a, timeZone: 'Asia/Kolkata' },
+  });
+  await db.payment.updateMany({
+    where: { restaurantId: a, billId: bill.id },
+    data: { createdAt: new Date('2025-12-01T19:00:00Z') },
+  });
+  expect((await as(owner).get(local).expect(200)).body).toMatchObject({
+    daily: [{ day: '2025-12-02', amount: '39.45' }],
+    averageBill: '39.45',
+    top: [{ quantity: 3 }],
+  });
+  expect((await as(foreign).get(local).expect(200)).body.daily).toEqual([]);
+  await db.restaurantSettings.update({
+    where: { restaurantId: a },
+    data: { timeZone: 'UTC' },
+  });
+  const lookup = 'bills/session/' + sessionId;
+  expect(
+    (await as(cashier).get(lookup).expect(200)).body[0].payment.reference,
+  ).toBe('UPI-123');
+  await as(foreign).get(lookup).expect(200, []);
+  await as(waiter).get(lookup).expect(403);
+  expect(
+    (await guest.get('dining/bills')).body[0].payment.reference,
+  ).toBeUndefined();
+  await as(cashier)
     .post('tables/sessions/' + sessionId + '/close')
     .expect(204);
   await guest.get('dining/orders').expect(401);
+  await guest
+    .post('dining/orders', { ...order, requestId: randomUUID() })
+    .expect(401);
+  expect((await as(cashier).get(lookup).expect(200)).body[0].status).toBe(
+    'PAID',
+  );
+});
+test('cashier cannot release a session with no paid bill', async () => {
+  const { sessionId } = await setup();
+  const path = 'tables/sessions/' + sessionId + '/close';
+  await as(cashier).post(path).expect(404);
+  await as(waiter).post(path).expect(204);
 });
 test('rejection releases session and service requests remain scoped', async () => {
   const { guest, sessionId, order } = await setup();
@@ -246,7 +424,7 @@ test('rejection releases session and service requests remain scoped', async () =
     .expect(204);
 });
 test('socket authorization, server-assigned rooms and committed notifications', async () => {
-  const { guest, token } = await setup();
+  const { guest, token, table } = await setup();
   const base = (await app.getUrl()) + '/updates';
   const sockets: Socket[] = [];
   function connect(auth: object) {
@@ -275,6 +453,15 @@ test('socket authorization, server-assigned rooms and committed notifications', 
     const events = Promise.all([staff, diner].map((s) => wait(s, 'changed')));
     await guest.post('dining/requests', { kind: 'WAITER' }).expect(201);
     await events;
+    const feed = (await as(waiter).get('notifications').expect(200)).body;
+    expect(feed[0]).toMatchObject({
+      kind: 'REQUEST_WAITER',
+      tableName: table.name,
+    });
+    expect(feed[0]).not.toHaveProperty('session');
+    expect(
+      (await as(foreign).get('notifications').expect(200)).body,
+    ).not.toContainEqual(expect.objectContaining({ id: feed[0].id }));
     expect(leak).toBe(false);
   } finally {
     sockets.forEach((s) => s.disconnect());
@@ -286,13 +473,170 @@ test('only platform administrator can provision a tenant', async () => {
     .post('admin/restaurants', {
       name: 'Demo',
       email: randomUUID() + '@example.com',
-      password,
     })
     .expect(201);
   tenants.push(row.body.id);
-  expect(row.body).toEqual({ name: 'Demo', id: expect.any(String) });
+  expect(row.body).toEqual({
+    name: 'Demo',
+    id: expect.any(String),
+    invitationSent: true,
+  });
 });
 
+test('platform provisioning, suspension, trial reporting and reactivation stay isolated', async () => {
+  const base = 'admin/restaurants';
+  const summary = async () =>
+    (
+      await as(admin)
+        .get(base + '/summary')
+        .expect(200)
+    ).body;
+  await as(admin).get('orders').expect(403);
+  await as(admin).get('tables').expect(403);
+  await as(admin)
+    .get(base + '/' + b)
+    .expect(404);
+  await as(owner)
+    .get(base + '/summary')
+    .expect(403);
+  const before = await summary();
+  const details = {
+    email: randomUUID() + '@example.com',
+    logoUrl: 'https://example.com/logo.png',
+    name: 'Local cafe',
+    slug: 'cafe-' + randomUUID(),
+  };
+  await as(admin)
+    .post(base, { ...details, password })
+    .expect(400);
+  await as(admin)
+    .post(base, { ...details, logoUrl: 'http://example.com/logo' })
+    .expect(400);
+  for (const slug of [
+    'admin',
+    'api',
+    'login',
+    'Bad Name',
+    'bad--name',
+    'a'.repeat(64),
+    '',
+  ]) {
+    const invalid = await as(admin)
+      .post(base, { ...details, slug })
+      .expect(400);
+    expect(invalid.body.message).toMatch(/reserved|lowercase/);
+  }
+  const {
+    body: { id },
+  } = await as(admin).post(base, details).expect(201);
+  tenants.push(id);
+  const path = base + '/' + id;
+  const get = async () => (await as(admin).get(path).expect(200)).body;
+  expect((await get()).owners).toEqual([
+    { email: details.email, active: true },
+  ]);
+  await as(admin)
+    .post(base, { ...details, email: randomUUID() + '@example.com' })
+    .expect(409)
+    .expect(/slug is already in use/);
+  await as(admin)
+    .post(base, { ...details, slug: randomUUID() })
+    .expect(409);
+  expect((await summary()).total).toBe(before.total + 1);
+  const login = () =>
+    api().post('/api/v1/auth/login').send({ email: details.email, password });
+  expect((await get()).logoUrl).toBe(details.logoUrl);
+  const change = (token: string, pw: string = password) =>
+    api().post('/api/v1/auth/reset-password').send({ token, password: pw });
+  const setupKey = await mail.next(details.email);
+  await change(setupKey, 'short').expect(400);
+  await change(setupKey).expect(204);
+  await change(setupKey, randomUUID()).expect(400);
+  const { body: creds } = await login().expect(200);
+  await as(creds.accessToken).get(base).expect(403);
+  await db.menuCategory.create({
+    data: { restaurantId: id, id, name: 'Category' },
+  });
+  const { guest, table } = await setup(id);
+  const update = {
+    enabled: false,
+    plan: 'Starter',
+    subscription: 'TRIAL',
+    version: 0,
+    trialEnd: '2099-01-01',
+  };
+  const patch = (token: string, data: object) =>
+    api()
+      .patch('/api/v1/' + path)
+      .auth(token, { type: 'bearer' })
+      .send(data);
+  await patch(owner, update).expect(403);
+  await patch(admin, { ...update, trialEnd: '2026-02-30' }).expect(400);
+  await patch(admin, update).expect(200);
+  await patch(admin, update).expect(409);
+  expect((await summary()).trials).toBe(before.trials + 1);
+  expect((await summary()).suspended).toBe(before.suspended + 1);
+  expect((await get()).audit).toHaveLength(4);
+  await as(creds.accessToken).get('restaurant').expect(401);
+  await login().expect(401);
+  await api()
+    .post('/api/v1/auth/refresh')
+    .send({ refreshToken: creds.refreshToken })
+    .expect(401);
+  await guest.get('dining/session').expect(401);
+  for (const endpoint of ['preview', 'sessions'])
+    await api()
+      .post('/api/v1/dining/' + endpoint)
+      .send({ code: table.qrCode })
+      .expect(404);
+  await as(owner).get('restaurant').expect(200);
+  await patch(admin, {
+    version: 1,
+    plan: 'Standard',
+    subscription: 'ACTIVE',
+    enabled: true,
+  }).expect(200);
+  await as(creds.accessToken).get('auth/me').expect(401);
+  const other = (await login().expect(200)).body;
+  const again = (await login().expect(200)).body;
+  const forgot = (email: string) =>
+    api()
+      .post('/api/v1/auth/forgot-password')
+      .send({ email })
+      .expect(202, { accepted: true });
+  await forgot(randomUUID() + '@example.com');
+  await forgot(details.email);
+  const expired = await mail.next(details.email);
+  await db.user.updateMany({
+    where: { restaurantId: id, email: details.email },
+    data: { resetExpiresAt: new Date(0) },
+  });
+  await change(expired, randomUUID()).expect(400);
+  await forgot(details.email);
+  const old = await mail.next(details.email);
+  await forgot(details.email);
+  const key = await mail.next(details.email);
+  await change(old, randomUUID()).expect(400);
+  const fresh = randomUUID();
+  const responses = await Promise.all([change(key, fresh), change(key, fresh)]);
+  expect(responses.map((r) => r.status).sort()).toEqual([204, 400]);
+  for (const session of [other, again]) {
+    await as(session.accessToken).get('auth/me').expect(401);
+    await api()
+      .post('/api/v1/auth/refresh')
+      .send({ refreshToken: session.refreshToken })
+      .expect(401);
+  }
+  await as(admin).get('auth/me').expect(200);
+  const account = await db.user.findUniqueOrThrow({
+    where: { restaurantId: id, email: details.email },
+  });
+  expect(account.resetDigest).toBeNull();
+  expect(await verify(account.passwordHash, password)).toBe(false);
+  expect(await verify(account.passwordHash, fresh)).toBe(true);
+  await guest.get('dining/session').expect(200);
+  expect((await summary()).subscribed).toBe(before.subscribed + 1);
+});
 test('expired guest access cannot release an unsettled table or abandon a check', async () => {
   const { guest, order, sessionId, table } = await setup();
   const placed = await guest.post('dining/orders', order).expect(201);
@@ -339,12 +683,29 @@ test('one bill covers multiple served rounds and records one audit entry on retr
     .post('dining/orders', { requestId: order.requestId, quote: next.quote })
     .expect(409);
   await serve({ requestId: randomUUID(), quote: next.quote });
+  const rates = (token: string, taxBps: number, discountBps: number) =>
+    api()
+      .patch('/api/v1/restaurant/billing')
+      .auth(token, { type: 'bearer' })
+      .send({ taxBps, discountBps });
+  await rates(cashier, 500, 1000).expect(403);
+  await rates(owner, 10001, 0).expect(400);
+  await rates(owner, 500, 1000).expect(200);
   const [first, second] = await Promise.all(
     [1, 2].map(() => as(owner).post('bills', { sessionId }).expect(201)),
   );
   expect(first.body.id).toBe(second.body.id);
   expect(first.body.items).toHaveLength(2);
-  expect(first.body.total).toBe('52.60');
+  await rates(owner, 0, 0).expect(200);
+  expect(first.body).toMatchObject({
+    subtotal: '52.60',
+    discount: '5.26',
+    tax: '2.37',
+    total: '49.71',
+  });
+  expect((await as(owner).get('bills/' + first.body.id)).body.total).toBe(
+    '49.71',
+  );
   expect(
     await db.auditLog.count({
       where: {
@@ -354,4 +715,116 @@ test('one bill covers multiple served rounds and records one audit entry on retr
       },
     }),
   ).toBe(1);
+});
+
+test('staff seats one party per table without exposing a guest credential', async () => {
+  const table = await db.restaurantTable.create({
+    data: {
+      restaurantId: a,
+      name: randomUUID(),
+      capacity: 4,
+      qrCode: randomBytes(32).toString('base64url'),
+    },
+  });
+  const url = 'tables/' + table.id + '/sessions';
+  await as(foreign).post(url).expect(404);
+  await as(cashier).post(url).expect(403);
+  const results = await Promise.all([
+    as(owner).post(url),
+    as(waiter).post(url),
+  ]);
+  expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+  const { sessionId, token } = results.find((r) => r.status === 201)!.body;
+  expect(token).toBeUndefined();
+  await as(waiter)
+    .post('tables/sessions/' + sessionId + '/close')
+    .expect(204);
+});
+test('manual order pricing, kitchen notes and replay are scoped and leave the guest cart intact', async () => {
+  const { guest, item, sessionId } = await setup();
+  const line = { menuItemId: item.id, quantity: 2, expectedPrice: '13.15' };
+  const body = {
+    sessionId,
+    requestId: randomUUID(),
+    items: [line],
+    notes: 'No onions',
+  };
+  await as(foreign).post('orders', body).expect(404);
+  await as(cashier).post('orders', body).expect(403);
+  await as(kitchen).post('orders', body).expect(403);
+  await as(waiter)
+    .post('orders', { ...body, total: '0.01' })
+    .expect(400);
+  await as(waiter)
+    .post('orders', { ...body, items: [line, line] })
+    .expect(400);
+  await as(waiter)
+    .post('orders', { ...body, items: [{ ...line, expectedPrice: '1.00' }] })
+    .expect(409);
+  await as(waiter)
+    .post('orders', { ...body, items: [[line]] })
+    .expect(400);
+  const [one, two] = await Promise.all([
+    as(waiter).post('orders', body).expect(201),
+    as(waiter).post('orders', body).expect(201),
+  ]);
+  expect(one.body).toMatchObject({
+    manual: true,
+    total: '26.30',
+    notes: body.notes,
+    id: two.body.id,
+  });
+  await as(waiter)
+    .post('orders', { ...body, notes: 'Other' })
+    .expect(409);
+  expect((await guest.get('dining/cart')).body.count).toBe(3);
+  await as(waiter)
+    .post('orders/' + one.body.id + '/confirm')
+    .expect(201);
+  expect((await as(kitchen).get('kitchen/tickets')).body).toContainEqual(
+    expect.objectContaining({ orderId: one.body.id, notes: body.notes }),
+  );
+});
+test('request acknowledgement and rejection reasons survive refresh', async () => {
+  const { guest, order } = await setup();
+  const { body: call } = await guest
+    .post('dining/requests', { kind: 'WAITER' })
+    .expect(201);
+  const url = 'requests/' + call.id + '/acknowledge';
+  await as(foreign).post(url).expect(404);
+  await as(cashier).post(url).expect(403);
+  await as(waiter).post(url).expect(201);
+  await as(waiter).post(url).expect(409);
+  expect(
+    (await guest.get('dining/requests')).body[0].acknowledgedAt,
+  ).toBeTruthy();
+  const { body: row } = await guest.post('dining/orders', order).expect(201);
+  const path = 'orders/' + row.id + '/reject';
+  await as(waiter).post(path, { reason: ' ' }).expect(400);
+  await as(waiter).post(path, { reason: 'Sold out' }).expect(201);
+  expect(
+    (await guest.get('dining/orders/' + row.id)).body.rejectionReason,
+  ).toBe('Sold out');
+});
+
+test('guest notes are trimmed, validated and bound to the original order', async () => {
+  const { guest, order } = await setup();
+  for (const notes of ['   ', 'a'.repeat(301), null, 123])
+    await guest.post('dining/orders', { ...order, notes }).expect(400);
+  const path = 'dining/orders';
+  const original = await guest
+    .post(path, { ...order, notes: '  Less spicy  ' })
+    .expect(201);
+  expect(original.body.notes).toBe('Less spicy');
+  const retry = await guest
+    .post(path, { ...order, notes: 'Less spicy' })
+    .expect(201);
+  expect(retry.body.id).toBe(original.body.id);
+  await guest.post(path, order).expect(409);
+  await guest.post(path, { ...order, notes: 'Extra spicy' }).expect(409);
+  expect((await guest.get(path)).body).toHaveLength(1);
+  const staffOrder = await as(waiter)
+    .get('orders/' + original.body.id)
+    .expect(200);
+  expect(staffOrder.body.notes).toBe('Less spicy');
 });

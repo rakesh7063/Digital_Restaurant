@@ -1,3 +1,5 @@
+import { Recovery } from './recovery';
+export { Recovery };
 import { DynamicModule, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
@@ -10,7 +12,14 @@ import { AuthService } from './service';
 import { AuthController } from './controller';
 import { JwtStrategy, JwtAuthGuard, TenantGuard, RolesGuard } from './access';
 export { JwtStrategy } from './access';
-export { CurrentTenant, CurrentUser, Principal, Public, Roles } from './access';
+export {
+  CurrentTenant,
+  CurrentUser,
+  Principal,
+  Public,
+  Roles,
+  PlatformSafe,
+} from './access';
 
 @Module({})
 export class AuthModule {
@@ -18,7 +27,7 @@ export class AuthModule {
     return {
       module: AuthModule,
       global: true,
-      exports: [JwtStrategy, JwtModule],
+      exports: [JwtStrategy, JwtModule, Recovery],
       imports: [
         DatabaseModule,
         PassportModule,
@@ -30,6 +39,7 @@ export class AuthModule {
         { provide: 'AUTH_ENV', useValue: env },
         AuthRepository,
         AuthService,
+        Recovery,
         JwtStrategy,
         { provide: APP_GUARD, useClass: JwtAuthGuard },
         { provide: APP_GUARD, useClass: TenantGuard },

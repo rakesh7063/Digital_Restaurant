@@ -93,3 +93,4 @@ class MenuController {
 })
 export class MenuModule {}
 export { MenuService };
+export { priceChoice, variantKey } from './options';

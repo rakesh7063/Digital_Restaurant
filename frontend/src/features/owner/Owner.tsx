@@ -1,0 +1,297 @@
+import { lazy, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Button, Card } from '@/components/ui';
+import { Menu } from './Menu';
+import { Tables } from './Tables';
+import { roster, settings, type Props } from './api';
+import {
+  Panel,
+  Pending,
+  Field,
+  Fields,
+  selectStyle,
+  useSave,
+  value,
+  urlProps,
+} from './shared';
+const roleLabels: Record<string, string> = {
+  WAITER: 'Waiter',
+  CASHIER: 'Cashier',
+  KITCHEN_STAFF: 'Kitchen staff',
+  MANAGER: 'Manager',
+};
+const Reports = lazy(() => import('./Reports'));
+function Team({ scope, owner }: Props) {
+  const q = useQuery({ queryKey: [...scope, 'roster'], queryFn: roster });
+  const action = useSave(scope);
+  const [edit, set] = useState<string>();
+  if (!q.data || q.error) return <Pending query={q} />;
+  const member = q.data.find((m) => m.id === edit);
+  const open = (id: string) => {
+    action.clear();
+    set(id);
+  };
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-muted">
+          {q.data.length} {q.data.length === 1 ? 'team member' : 'team members'}{' '}
+          · {q.data.filter((m) => m.active).length} active
+        </p>
+        {owner ? (
+          <Button onClick={() => open('')}>Add staff</Button>
+        ) : (
+          <p>Only the restaurant owner can change staff access.</p>
+        )}
+      </div>
+      {edit === undefined && action.feedback}
+      <Card>
+        {!q.data.length && <p>No staff profiles.</p>}
+        {q.data.map((m) => {
+          const roles = m.roles
+            .map((role) => roleLabels[role] ?? role)
+            .join(', ');
+          const name = m.roles.some(
+            (role) => role === m.displayName.replaceAll(' ', '_'),
+          )
+            ? roles
+            : m.displayName;
+          return (
+            <div
+              key={m.id}
+              className="grid grid-cols-[1fr_auto] items-center gap-3 border-b border-border py-4 first:pt-0 last:border-0 last:pb-0 md:grid-cols-[minmax(0,1fr)_auto_auto] md:gap-6"
+            >
+              <div className="col-span-2 min-w-0 break-words md:col-span-1">
+                <h2 className="font-bold">{name}</h2>
+                {name !== roles && (
+                  <p className="text-sm font-medium text-accent">{roles}</p>
+                )}
+                <p className="text-sm text-muted">{m.email}</p>
+              </div>
+              <span
+                className={
+                  'inline-flex justify-self-start min-w-24 items-center justify-center gap-2 rounded-full px-3 py-1 text-sm font-semibold ' +
+                  (m.active
+                    ? 'bg-teal-50 text-teal-900'
+                    : 'bg-slate-100 text-slate-700')
+                }
+              >
+                <span className="size-2 rounded-full bg-current" />
+                {m.active ? 'Active' : 'Inactive'}
+              </span>
+              {owner && m.id !== scope[1] && (
+                <Button
+                  variant="outline"
+                  aria-label={'Edit ' + name}
+                  onClick={() => open(m.id)}
+                >
+                  Edit
+                </Button>
+              )}
+            </div>
+          );
+        })}
+      </Card>
+      {owner && edit !== undefined && (
+        <Panel
+          title={edit ? 'Edit staff' : 'Add staff'}
+          busy={action.busy}
+          close={() => set(undefined)}
+        >
+          {action.feedback}
+          <Fields
+            busy={action.busy}
+            submit={async (f) => {
+              const password = String(f.get('password') ?? '');
+              if (
+                await action.save(
+                  edit ? 'staff/' + edit : 'staff',
+                  {
+                    displayName: value(f, 'displayName'),
+                    role: value(f, 'role'),
+                    ...(password ? { password } : {}),
+                    ...(edit
+                      ? { active: f.has('active') }
+                      : { email: value(f, 'email') }),
+                  },
+                  edit ? 'PATCH' : 'POST',
+                )
+              )
+                set(undefined);
+            }}
+          >
+            <Field
+              name="displayName"
+              label="Display name"
+              defaultValue={member?.displayName}
+            />
+            {!edit && (
+              <Field label="Email" name="email" type="email" maxLength={254} />
+            )}
+            <label className="block">
+              Role
+              <select
+                className={selectStyle}
+                name="role"
+                defaultValue={member?.roles[0] ?? 'WAITER'}
+              >
+                {['WAITER', 'CASHIER', 'KITCHEN_STAFF', 'MANAGER'].map(
+                  (role) => (
+                    <option value={role} key={role}>
+                      {roleLabels[role]}
+                    </option>
+                  ),
+                )}
+              </select>
+            </label>
+            <Field
+              label={
+                edit
+                  ? 'New password (leave blank to keep)'
+                  : 'Password (12 or more characters)'
+              }
+              name="password"
+              required={!edit}
+              type="password"
+              autoComplete="new-password"
+              minLength={12}
+              maxLength={256}
+            />
+            {edit && (
+              <label className="flex min-h-11 items-center gap-2">
+                <input
+                  type="checkbox"
+                  name="active"
+                  defaultChecked={member?.active}
+                />
+                Active
+              </label>
+            )}
+          </Fields>
+        </Panel>
+      )}
+    </div>
+  );
+}
+function Settings({ scope }: Props) {
+  const q = useQuery({
+    queryKey: [...scope, 'owner-settings'],
+    queryFn: settings,
+  });
+  const profile = useSave(scope),
+    rates = useSave(scope);
+  if (!q.data || q.error) return <Pending query={q} />;
+  const { restaurant: r, billing: b } = q.data;
+  return (
+    <div className="grid items-start gap-5 xl:grid-cols-2">
+      <Card className="space-y-4">
+        <h2 className="text-xl font-bold">Restaurant profile</h2>
+        {r.logoUrl && (
+          <img
+            className="size-20 rounded-xl object-contain"
+            src={r.logoUrl}
+            alt="Restaurant logo"
+            referrerPolicy="no-referrer"
+          />
+        )}
+        {profile.feedback}
+        <Fields
+          key={JSON.stringify(r)}
+          busy={profile.busy}
+          label="Save profile"
+          submit={(f) =>
+            profile.save('restaurant', {
+              name: value(f, 'name'),
+              timeZone: value(f, 'timeZone'),
+              address: value(f, 'address'),
+              logoUrl: value(f, 'logoUrl'),
+            })
+          }
+        >
+          <Field
+            name="name"
+            label="Restaurant name"
+            defaultValue={r.name}
+            maxLength={150}
+          />
+          <Field
+            name="address"
+            label="Address"
+            maxLength={300}
+            required={false}
+            defaultValue={r.address}
+          />
+          <Field
+            name="logoUrl"
+            label="Logo URL"
+            {...urlProps}
+            defaultValue={r.logoUrl}
+          />
+          <Field
+            name="timeZone"
+            list="zones"
+            label="Time zone"
+            defaultValue={r.timeZone}
+          />
+          <datalist id="zones">
+            {['UTC', ...Intl.supportedValuesOf('timeZone')].map((z) => (
+              <option key={z} value={z} />
+            ))}
+          </datalist>
+        </Fields>
+      </Card>
+      <Card className="space-y-4">
+        <h2 className="text-xl font-bold">Billing rates</h2>
+        <p>
+          New bills apply the discount first, then tax. Issued bills stay
+          unchanged.
+        </p>
+        {rates.feedback}
+        <Fields
+          key={JSON.stringify(b)}
+          busy={rates.busy}
+          label="Save rates"
+          submit={(f) =>
+            rates.save('restaurant/billing', {
+              taxBps: Math.round(Number(value(f, 'tax')) * 100),
+              discountBps: Math.round(Number(value(f, 'discount')) * 100),
+            })
+          }
+        >
+          <Field
+            name="tax"
+            type="number"
+            min={0}
+            max={100}
+            step="0.01"
+            label="Tax (%)"
+            defaultValue={b.taxBps / 100}
+          />
+          <Field
+            name="discount"
+            type="number"
+            min={0}
+            max={100}
+            step="0.01"
+            label="Discount (%)"
+            defaultValue={b.discountBps / 100}
+          />
+        </Fields>
+      </Card>
+    </div>
+  );
+}
+export default function Owner(props: Props) {
+  switch (props.path) {
+    case '/owner/menu':
+      return <Menu {...props} />;
+    case '/owner/tables':
+      return <Tables {...props} />;
+    case '/owner/staff':
+      return <Team {...props} />;
+    case '/owner/settings':
+      return props.owner ? <Settings {...props} /> : null;
+    default:
+      return <Reports {...props} />;
+  }
+}

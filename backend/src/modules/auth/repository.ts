@@ -4,6 +4,7 @@ import { Database } from '../../database/database.module';
 const roles = { select: { role: { select: { name: true } } } };
 const eligible = {
   active: true,
+  restaurant: { enabled: true },
   roles: { some: { role: { name: { not: 'CUSTOMER' as const } } } },
 };
 const identity = { id: true, restaurantId: true, email: true, roles };
@@ -17,6 +18,59 @@ export class AuthRepository {
       select: { id: true, restaurantId: true, passwordHash: true },
     });
   }
+  async setReset(email: string, digest: string, expires: Date) {
+    const user = await this.db.user.findUnique({
+      where: { email, ...eligible },
+      select: { id: true, restaurantId: true, passwordHash: true },
+    });
+    if (!user) return false;
+    return this.db.$transaction(async (tx) => {
+      const saved = await tx.user.updateMany({
+        where: { ...user, ...eligible },
+        data: { resetDigest: digest, resetExpiresAt: expires },
+      });
+      return saved.count === 1;
+    });
+  }
+  // Resolve the unguessable credential first, then scope every write to its tenant and user.
+  recovery(digest: string) {
+    return this.db.user.findUnique({
+      where: {
+        resetDigest: digest,
+        resetExpiresAt: { gt: new Date() },
+        ...eligible,
+      },
+      select: { id: true, restaurantId: true, passwordHash: true },
+    });
+  }
+  async replacePassword(
+    user: { id: string; restaurantId: string; passwordHash: string },
+    digest: string,
+    passwordHash: string,
+  ) {
+    return this.db.$transaction(async (tx) => {
+      const now = new Date();
+      const changed = await tx.user.updateMany({
+        where: {
+          ...user,
+          ...eligible,
+          resetDigest: digest,
+          resetExpiresAt: { gt: now },
+        },
+        data: { passwordHash, resetDigest: null, resetExpiresAt: null },
+      });
+      if (!changed.count) return false;
+      await tx.refreshToken.updateMany({
+        where: {
+          restaurantId: user.restaurantId,
+          userId: user.id,
+          revokedAt: null,
+        },
+        data: { revokedAt: now },
+      });
+      return true;
+    });
+  }
   create(
     restaurantId: string,
     userId: string,
@@ -25,6 +79,11 @@ export class AuthRepository {
     expiresAt: Date,
   ) {
     return this.db.$transaction(async (tx) => {
+      const allowed = await tx.$queryRaw<
+        { id: string }[]
+      >`SELECT id FROM "Restaurant" WHERE id=${restaurantId}::uuid AND enabled FOR SHARE`;
+      if (!allowed.length)
+        throw new UnauthorizedException('Invalid credentials');
       // Serialize issuance with password resets and deactivation after Argon2 verification.
       const matches = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "User"
  WHERE id = ${userId}::uuid AND "restaurantId" = ${restaurantId}::uuid

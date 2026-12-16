@@ -368,11 +368,22 @@ export async function platform() {
             [
               text('name', 'Restaurant name', '', 150),
               email(),
-              password(false),
-              hint('These credentials belong to the new owner.'),
+              field('logoUrl', 'Logo URL (optional)', 'url', '', {
+                maxLength: 2048,
+                required: false,
+                pattern: 'https://.*',
+              }),
+              hint('The owner chooses a password via a private email link.'),
             ],
             'Create',
-            (data) => api('admin/restaurants', 'POST', data),
+            async (data) => {
+              if (!data.logoUrl) delete data.logoUrl;
+              const result = await api('admin/restaurants', 'POST', data);
+              if (!result.invitationSent)
+                window.alert(
+                  'Restaurant saved. Setup email unavailable. Ask the owner to use Forgot password after mail service is restored.',
+                );
+            },
           ),
         'primary',
       ),

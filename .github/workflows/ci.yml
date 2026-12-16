@@ -1,4 +1,4 @@
-name: Backend
+name: Restaurant verification
 on: [push, pull_request]
 permissions:
   contents: read
@@ -41,3 +41,27 @@ jobs:
           (cd .. && node infrastructure/init-env.cjs)
           node --env-file=../.env test/service.browser.mjs
       - run: docker build -f Dockerfile -t restaurant-api:ci ..
+
+      - name: Verify frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run build
+      - name: Rehearse release on isolated HTTPS
+        working-directory: .
+        env:
+          BROWSER_CHANNEL: chrome
+        run: |
+          node infrastructure/rehearse.cjs
+          docker compose --env-file .local/rehearsal/stack.env -p restaurantphase9verify -f compose.release.yml -f infrastructure/staging.yml up -d --build --wait
+          node infrastructure/check-release.cjs
+      - name: Stop rehearsal
+        if: always()
+        working-directory: .
+        run: |
+          if test -f .local/rehearsal/stack.env; then
+            docker compose --env-file .local/rehearsal/stack.env -p restaurantphase9verify -f compose.release.yml -f infrastructure/staging.yml down
+          fi

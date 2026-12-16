@@ -1,3 +1,4 @@
+import { EnquiryModule } from './modules/enquiry';
 import { NotificationModule } from './modules/notification';
 import { OrderModule } from './modules/order';
 import { KitchenModule } from './modules/kitchen';
@@ -47,6 +48,7 @@ export async function createApp(env: Environment) {
       module: AppModule,
       imports: [
         AuthModule.register(env),
+        EnquiryModule.register(env),
         DiningModule.register(env.APP_BASE_URL),
         LoggerModule.forRoot({
           pinoHttp: {
@@ -70,6 +72,9 @@ export async function createApp(env: Environment) {
     },
     { bufferLogs: true, abortOnError: false },
   );
+  // Only the private release network has a single proxy that replaces X-Forwarded-For.
+  if (env.TRUST_INGRESS === '1')
+    app.getHttpAdapter().getInstance().set('trust proxy', 1);
   app.useLogger(app.get(Logger));
   for (const file of [
     'index.html',

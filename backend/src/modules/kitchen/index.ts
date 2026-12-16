@@ -29,8 +29,16 @@ class KitchenService {
       select: {
         id: true,
         createdAt: true,
+        startedAt: true,
+        readyAt: true,
         order: {
-          select: { id: true, number: true, status: true, tableName: true },
+          select: {
+            id: true,
+            number: true,
+            notes: true,
+            status: true,
+            tableName: true,
+          },
         },
         items: {
           select: { orderItem: { select: { name: true, quantity: true } } },
@@ -42,6 +50,7 @@ class KitchenService {
       ...row,
       orderId: order.id,
       number: order.number,
+      notes: order.notes,
       status: order.status,
       tableName: order.tableName,
       items: items.map((i) => i.orderItem),

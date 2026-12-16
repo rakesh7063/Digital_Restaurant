@@ -1,3 +1,4 @@
+import { Recovery } from './recovery';
 import {
   Body,
   Controller,
@@ -13,13 +14,30 @@ import { ApiBearerAuth, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { IsEmail, IsString, Length, Matches, MaxLength } from 'class-validator';
 import { AuthService } from './service';
-import { CurrentUser, CurrentTenant, Principal, Roles, Public } from './access';
+import {
+  CurrentUser,
+  CurrentTenant,
+  Principal,
+  Roles,
+  Public,
+  PlatformSafe,
+} from './access';
 
-class LoginDto {
+class EmailDto {
   @ApiProperty() @IsEmail() @MaxLength(254) email!: string;
+}
+class LoginDto extends EmailDto {
   @ApiProperty({ format: 'password' })
   @IsString()
   @Length(1, 256)
+  password!: string;
+}
+class NewPassword {
+  @ApiProperty() @Matches(/^[A-Za-z0-9_-]{43}$/) token!: string;
+  @ApiProperty({ format: 'password' })
+  @IsString()
+  @Length(12, 256)
+  @Matches(/\S/)
   password!: string;
 }
 class RefreshDto {
@@ -29,7 +47,29 @@ class RefreshDto {
 @ApiTags('Staff authentication')
 @Controller('auth')
 export class AuthController {
-  constructor(private auth: AuthService) {}
+  constructor(
+    private auth: AuthService,
+    private recovery: Recovery,
+  ) {}
+  @Public()
+  @Post('forgot-password')
+  @HttpCode(202)
+  @Header('Cache-Control', 'no-store')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  forgot(@Body() input: EmailDto) {
+    return this.recovery.request(input.email);
+  }
+  @Public()
+  @Post('reset-password')
+  @HttpCode(204)
+  @Header('Cache-Control', 'no-store')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  reset(@Body() input: NewPassword) {
+    return this.recovery.consume(input.token, input.password);
+  }
+
   @Public()
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 10, ttl: 60000 } })
@@ -48,12 +88,14 @@ export class AuthController {
     return this.auth.refresh(body.refreshToken);
   }
   @ApiBearerAuth()
+  @PlatformSafe()
   @Post('logout')
   @HttpCode(204)
   logout(@CurrentTenant() tenant: string, @CurrentUser() user: Principal) {
     return this.auth.logout(tenant, user.id, user.sessionId);
   }
   @ApiBearerAuth()
+  @PlatformSafe()
   @Get('me')
   @Header('Cache-Control', 'no-store')
   me(@CurrentTenant() tenant: string, @CurrentUser() user: Principal) {

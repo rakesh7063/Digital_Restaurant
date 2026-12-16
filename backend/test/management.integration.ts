@@ -112,6 +112,49 @@ test('only owners edit their own restaurant and settings', async () => {
     .get('restaurant')
     .expect(200, { id: b, name: 'Original', timeZone: 'UTC' });
 });
+test('owner profile and menu images remain scoped', async () => {
+  const profile = {
+    logoUrl: 'https://example.org/logo.png',
+    address: 'Garden Road',
+  };
+  await as(owner)
+    .patch('restaurant')
+    .send({ logoUrl: 'javascript:alert(1)' })
+    .expect(400);
+  await as(owner).patch('restaurant').send(profile).expect(200);
+  expect((await as(owner).get('restaurant')).body).toMatchObject(profile);
+  expect((await as(foreign).get('restaurant')).body.address).toBeUndefined();
+  const cat = await category(owner);
+  const data = {
+    name: 'Soup',
+    categoryId: cat,
+    price: '20.00',
+    imageUrl: profile.logoUrl,
+  };
+  const dish = (await as(manager).post('menu/items').send(data).expect(201))
+    .body;
+  expect(dish.imageUrl).toBe(profile.logoUrl);
+  const route = 'menu/items/' + dish.id;
+  await as(manager).patch(route).send({ dietary: 'VEG' }).expect(400);
+  await as(foreign).patch(route).send({ dietary: 'VEGETARIAN' }).expect(404);
+  for (const dietary of ['VEGETARIAN', 'NON_VEGETARIAN', 'UNKNOWN']) {
+    await as(manager).patch(route).send({ dietary }).expect(200);
+    expect((await as(owner).get(route)).body.dietary).toBe(dietary);
+  }
+  await as(foreign)
+    .get('menu/items/' + dish.id)
+    .expect(404);
+  await as(owner)
+    .patch('menu/items/' + dish.id)
+    .send({ imageUrl: 'file:///private' })
+    .expect(400);
+  await as(owner)
+    .delete('menu/items/' + dish.id)
+    .expect(204);
+  await as(owner)
+    .delete('menu/categories/' + cat)
+    .expect(204);
+});
 test('staff roster is paginated, scoped and owner managed', async () => {
   const page = await as(manager).get('staff?limit=1').expect(200);
   expect(page.body.hasMore).toBe(true);
@@ -199,6 +242,7 @@ test('managers maintain categories and exact decimal menu prices', async () => {
     ...payload,
     price: '120.10',
     available: true,
+    dietary: 'UNKNOWN',
     description: '',
     id: expect.any(String),
   });

@@ -29,3 +29,9 @@ A dining token lasts 60 minutes in one browser tab. Do not close that tab during
 
 ## Screenshots from the browser test
 [Sign in](sign-in.png) · [Dining room](floor.png) · [Order tracking](customer-order.png) · [Counter](counter.png)
+
+## Demonstrate pizza customization
+
+1. In the owner workspace open Menu, add or edit a pizza, set the base price and select Use pizza options under Sizes & extras. The preset appears when both lists are empty. Review the editable example surcharges and save. Keep all extras compatible with the dietary label. Leave the image URL empty to see the animated pizza illustration. A configured dish photo takes priority.
+2. Scan a table QR on a separate guest device and choose Start dining. Add a small pizza, then a large pizza with Extra cheese and Onion. With a 199.00 base and the preset surcharges, the large costs 344.00 and the two together cost 543.00 before tax and discounts.
+3. Check both lines in the cart, change one quantity, submit and confirm with the waiter. Watch the guest status change at kitchen start, ready and waiter service. Confirm the ticket and receipt show the correct options. Check reduced-motion mode on the guest device.

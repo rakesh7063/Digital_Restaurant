@@ -21,6 +21,7 @@ export class Updates implements OnGatewayInit {
     const { staffToken, diningToken } = socket.handshake.auth;
     if (typeof diningToken === 'string') {
       const session = await this.tables.resolve(diningToken);
+      socket.data.tenant = session.restaurantId;
       return 'guest:' + session.sessionId;
     }
     if (typeof staffToken !== 'string') throw new Error();
@@ -30,6 +31,9 @@ export class Updates implements OnGatewayInit {
       algorithms: ['HS256'],
     });
     const user = await this.staff.validate(claims);
+    if (user.roles.includes('SUPER_ADMIN')) throw new Error();
+    socket.data.account = 'account:' + user.restaurantId + ':' + user.id;
+    socket.data.tenant = user.restaurantId;
     return 'staff:' + user.restaurantId;
   }
   afterInit(server: Namespace) {
@@ -44,7 +48,24 @@ export class Updates implements OnGatewayInit {
     });
   }
   handleConnection(socket: Socket) {
-    void socket.join(socket.data.room);
+    if (socket.data.account) void socket.join(socket.data.account);
+    void socket.join([socket.data.room, 'tenant:' + socket.data.tenant]);
+  }
+  @OnEvent('auth.passwordChanged')
+  disconnectAccount({
+    restaurantId,
+    id,
+  }: {
+    restaurantId: string;
+    id: string;
+  }) {
+    this.server
+      ?.in('account:' + restaurantId + ':' + id)
+      .disconnectSockets(true);
+  }
+  @OnEvent('platform.suspended')
+  disconnectTenant(id: string) {
+    this.server?.in('tenant:' + id).disconnectSockets(true);
   }
   @OnEvent('operations.changed')
   async push(event: { restaurantId: string; sessionId: string }) {

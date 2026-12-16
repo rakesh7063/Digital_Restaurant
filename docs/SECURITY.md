@@ -31,3 +31,11 @@ A printed QR is sufficient for browsing and does not authorize cart access. The 
 Dining tokens authorize only the corresponding session. Socket rooms are assigned by the server. The gateway rejects invalid credentials and revalidates membership before sending a refresh event. The browser stores staff credentials per tab and rotates them on expiry. Require HTTPS, protect against script injection and restrict third-party scripts.
 
 SUPER_ADMIN has an explicit platform directory and tenant creation capability. It does not gain a bypass to tenant order, billing or reporting routes. The demo CLI is limited to development and test environments. Never expose it over HTTP. Manual payment records contain no card or bank credentials.
+
+## Owner setup and account recovery
+
+Super admins enter the owner's verified email address when creating a restaurant. Double-check the address before saving. The first person able to redeem the private link controls that account. The platform generates an inaccessible random password and only sends the setup link after the restaurant transaction commits. The admin response contains delivery status only. An SMTP acceptance does not guarantee inbox delivery.
+
+All active work accounts, including platform administrators, can use Forgot password on /login. Guest QR sessions have no password. The newest link replaces older links and expires after 30 minutes. It uses a random 256-bit token in the URL fragment. Only its SHA-256 digest is stored. The page removes the fragment on load. Reopen the original email after reloading. Never log request bodies, share the link, or forward it to an administrator.
+
+A successful password change invalidates the link, revokes existing access and refresh sessions and disconnects matching staff sockets. Requesting a link alone does not sign anyone out. Previously issued credentials remain valid until changed. Existing owners who received a password from an administrator should reset it before using real restaurant data.

@@ -15,6 +15,7 @@ import { z } from 'zod';
 import { Environment } from '../../config/env';
 import { AuthRepository } from './repository';
 
+export const PlatformSafe = () => SetMetadata('auth.platformSafe', true);
 export const Public = () => SetMetadata('auth.public', true);
 export const Roles = (...roles: RoleName[]) => SetMetadata('auth.roles', roles);
 export interface Principal {
@@ -82,6 +83,13 @@ export class RolesGuard implements CanActivate {
       ctx.getHandler(),
       ctx.getClass(),
     ]);
+    const actor = ctx.switchToHttp().getRequest().user as Principal | undefined;
+    if (
+      actor?.roles.includes('SUPER_ADMIN') &&
+      !roles?.includes('SUPER_ADMIN') &&
+      !this.reflector.get('auth.platformSafe', ctx.getHandler())
+    )
+      return false;
     return !roles || roles.some((role) => principal(ctx).roles.includes(role));
   }
 }

@@ -1,0 +1,4 @@
+ALTER TABLE "Order" ADD COLUMN "notes" VARCHAR(300),
+ ADD COLUMN "rejectionReason" VARCHAR(200),
+ ADD COLUMN "manual" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "ServiceRequest" ADD COLUMN "acknowledgedAt" TIMESTAMPTZ(3);

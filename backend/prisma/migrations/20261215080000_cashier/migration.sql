@@ -1,0 +1,10 @@
+ALTER TABLE "RestaurantSettings"
+ ADD COLUMN "taxBps" INTEGER NOT NULL DEFAULT 0 CHECK ("taxBps" BETWEEN 0 AND 10000),
+ ADD COLUMN "discountBps" INTEGER NOT NULL DEFAULT 0 CHECK ("discountBps" BETWEEN 0 AND 10000);
+ALTER TABLE "Bill"
+ ADD COLUMN "subtotal" DECIMAL(18,2),
+ ADD COLUMN "tax" DECIMAL(18,2),
+ ADD COLUMN "discount" DECIMAL(18,2);
+UPDATE "Bill" SET "subtotal"="total", "tax"=0, "discount"=0;
+ALTER TABLE "Bill" ALTER COLUMN "subtotal" SET NOT NULL, ALTER COLUMN "tax" SET NOT NULL, ALTER COLUMN "discount" SET NOT NULL;
+ALTER TABLE "Payment" ADD COLUMN "reference" VARCHAR(64);

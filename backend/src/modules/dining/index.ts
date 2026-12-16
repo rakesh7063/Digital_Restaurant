@@ -1,3 +1,4 @@
+import { Optional, Name } from '../../common/input';
 import {
   Body,
   Controller,
@@ -15,7 +16,16 @@ import {
 } from '@nestjs/common';
 import { ApiProperty, ApiTags } from '@nestjs/swagger';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
-import { IsInt, Max, Min } from 'class-validator';
+import {
+  IsArray,
+  ArrayUnique,
+  ArrayMaxSize,
+  IsString,
+  Length,
+  IsInt,
+  Max,
+  Min,
+} from 'class-validator';
 import { Public } from '../auth';
 import { MenuModule } from '../menu';
 import {
@@ -30,6 +40,15 @@ import { CartRepository } from './repository';
 
 export { DiningService };
 class Quantity {
+  @Optional() @Name(30) size?: string;
+  @Optional()
+  @ApiProperty({ type: [String], required: false })
+  @IsArray()
+  @ArrayUnique()
+  @ArrayMaxSize(8)
+  @IsString({ each: true })
+  @Length(1, 30, { each: true })
+  extras?: string[];
   @ApiProperty({ minimum: 1, maximum: 99, example: 1 })
   @IsInt()
   @Min(1)
@@ -46,7 +65,7 @@ class CustomerController {
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   browse(@Body() input: Scan) {
-    return this.service.browse(input.code);
+    return this.service.browse(input.code, input.slug);
   }
 }
 @ApiTags('Dining cart')
@@ -66,7 +85,21 @@ class CartController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() input: Quantity,
   ) {
-    return this.service.set(session, id, input.quantity);
+    return this.service.set(
+      session,
+      id,
+      input.quantity,
+      input.size,
+      input.extras,
+    );
+  }
+  @Delete('lines/:lineId')
+  @Header('Cache-Control', 'no-store')
+  removeLine(
+    @CurrentDining() session: DiningContext,
+    @Param('lineId', ParseUUIDPipe) lineId: string,
+  ) {
+    return this.service.remove(session, undefined, lineId);
   }
   @Delete('items/:id')
   @Header('Cache-Control', 'no-store')

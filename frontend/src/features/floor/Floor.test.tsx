@@ -1,0 +1,151 @@
+import { afterEach, it, expect, vi } from 'vitest';
+import { render, cleanup, screen } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Queue, Ticket, Calls, type Tools } from './Orders';
+import { reset } from '@/lib/api';
+import { Manual } from './Manual';
+import { forTable, type Snapshot, type Order } from './api';
+
+const order: Order = {
+  id: 'o',
+  sessionId: 's',
+  tableName: 'Garden',
+  number: '1',
+  createdAt: '2026-12-15T12:00:00Z',
+  items: [{ quantity: 1, name: 'Chai', lineTotal: '30.00' }],
+  status: 'PENDING',
+  total: '30.00',
+  notes: 'Less sugar',
+};
+const data: Snapshot = {
+  tables: [
+    {
+      name: 'Garden',
+      id: 't',
+      capacity: 4,
+      status: 'OCCUPIED',
+      session: { id: 's', expiresAt: '2099-01-01T00:00:00Z' },
+    },
+  ],
+  bills: [],
+
+  orders: [order],
+  requests: [
+    {
+      id: 'r',
+      sessionId: 's',
+      tableName: 'Garden',
+      kind: 'WATER',
+      createdAt: order.createdAt,
+    },
+  ],
+};
+const tools: Tools = {
+  zone: 'Asia/Kolkata',
+  readOnly: false,
+  act: vi.fn(async () => true),
+  inspect: vi.fn(),
+  reject: vi.fn(),
+};
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+it('matches orders and requests by session rather than table name', () => {
+  expect(forTable(data, data.tables[0]).orders).toHaveLength(1);
+  expect(forTable(data, { ...data.tables[0], session: null })).toEqual({
+    orders: [],
+    calls: [],
+    bill: undefined,
+  });
+});
+it('limits order transitions to the active stage', async () => {
+  const user = userEvent.setup();
+  render(
+    <Queue
+      rows={[
+        order,
+        { ...order, id: 'ready', status: 'READY' },
+        { ...order, id: 'done', status: 'SERVED' },
+      ]}
+      tools={tools}
+    />,
+  );
+  expect(screen.getByText(/Less sugar/)).toBeTruthy();
+  await user.click(screen.getByText('Confirm'));
+  expect(tools.act).toHaveBeenCalledWith('orders/o/confirm');
+  await user.click(screen.getByText('Active 1'));
+  expect(screen.queryByText('Reject')).toBeNull();
+  await user.click(screen.getByText('Mark served'));
+  expect(tools.act).toHaveBeenCalledWith('orders/ready/serve');
+  await user.click(screen.getByText('Served 1'));
+  expect(screen.queryByText('Mark served')).toBeNull();
+});
+it('hides all write controls on a cashier ticket', () => {
+  render(<Ticket row={order} tools={{ ...tools, readOnly: true }} detail />);
+  expect(screen.queryByRole('button')).toBeNull();
+});
+it('does not offer a second acknowledgement', async () => {
+  render(
+    <Calls
+      rows={[{ ...data.requests[0], acknowledgedAt: order.createdAt }]}
+      act={tools.act}
+    />,
+  );
+  expect(screen.queryByText('Acknowledge')).toBeNull();
+  await userEvent.click(screen.getByText('Resolve'));
+  expect(tools.act).toHaveBeenCalledWith('requests/r/resolve');
+});
+it('reuses the manual order ID on retry and never submits a total', async () => {
+  reset({ accessToken: 'test', refreshToken: 'x'.repeat(43) });
+  const client = new QueryClient();
+  const dish = {
+    id: crypto.randomUUID(),
+    name: 'Chai',
+    price: '30.00',
+    available: true,
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ items: [dish], hasMore: false })),
+  );
+  const act = vi
+    .fn<(...args: [string, unknown?]) => Promise<boolean>>()
+    .mockResolvedValue(false);
+  try {
+    render(
+      <QueryClientProvider client={client}>
+        <Manual
+          data={data}
+          scope={['t', 'u']}
+          initial="s"
+          act={act}
+          done={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add Chai' }));
+    await user.type(
+      screen.getByLabelText('Kitchen notes (optional)'),
+      'Less sugar',
+    );
+    await user.click(screen.getByText('Submit manual order'));
+    await user.click(screen.getByText('Submit manual order'));
+    expect(act.mock.calls[0]).toEqual([
+      'orders',
+      {
+        sessionId: 's',
+        requestId: expect.any(String),
+        items: [{ menuItemId: dish.id, quantity: 1, expectedPrice: '30.00' }],
+        notes: 'Less sugar',
+      },
+    ]);
+    expect(act.mock.calls[1]).toEqual(act.mock.calls[0]);
+  } finally {
+    reset();
+    vi.unstubAllGlobals();
+    client.clear();
+  }
+});

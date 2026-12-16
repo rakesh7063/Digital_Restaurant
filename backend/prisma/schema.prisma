@@ -8,6 +8,14 @@ datasource db {
 }
 
 model Restaurant {
+  slug String @unique @default(uuid()) @db.VarChar(63)
+  enabled Boolean @default(true)
+  plan String @default("Unassigned") @db.VarChar(60)
+  subscription String @default("NONE") @db.VarChar(16)
+  trialEnd DateTime? @db.Date
+  adminVersion Int @default(0)
+  address String? @db.VarChar(300)
+  logoUrl String? @db.VarChar(2048)
   audit      AuditLog[]
   tables     RestaurantTable[]
   categories MenuCategory[]
@@ -20,6 +28,8 @@ model Restaurant {
 }
 
 model RestaurantSettings {
+  taxBps Int @default(0)
+  discountBps Int @default(0)
   id           String     @id @default(uuid()) @db.Uuid
   restaurantId String     @unique @db.Uuid
   restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
@@ -57,6 +67,8 @@ model User {
   restaurant   Restaurant     @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
   email        String         @unique @db.VarChar(254)
   passwordHash String
+  resetDigest String? @unique @db.VarChar(64)
+  resetExpiresAt DateTime? @db.Timestamptz(3)
   active       Boolean        @default(true)
   roles        UserRole[]
   sessions     RefreshToken[]
@@ -119,6 +131,10 @@ model MenuCategory {
 }
 
 model MenuItem {
+  sizes Json @default("[]")
+  extras Json @default("[]")
+  dietary Dietary @default(UNKNOWN)
+  imageUrl String? @db.VarChar(2048)
   orderItems   OrderItem[]
   cartItems    CartItem[]
   id           String       @id @default(uuid()) @db.Uuid
@@ -175,6 +191,7 @@ model TableSession {
 }
 
 model CartItem {
+  variant String @default("")
   id           String       @id @default(uuid()) @db.Uuid
   restaurantId String       @db.Uuid
   sessionId    String       @db.Uuid
@@ -185,7 +202,7 @@ model CartItem {
   createdAt    DateTime     @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime     @updatedAt @db.Timestamptz(3)
 
-  @@unique([restaurantId, sessionId, menuItemId])
+  @@unique([restaurantId, sessionId, menuItemId, variant])
   @@index([restaurantId, menuItemId])
 }
 
@@ -211,20 +228,23 @@ enum RequestKind {
 }
 
 model Order {
-  id           String         @id @default(uuid()) @db.Uuid
-  restaurantId String         @db.Uuid
-  createdAt    DateTime       @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime       @updatedAt @db.Timestamptz(3)
-  sessionId    String         @db.Uuid
-  session      TableSession   @relation(fields: [restaurantId, sessionId], references: [restaurantId, id], onDelete: Restrict)
-  number       String         @db.VarChar(12)
-  requestId    String         @db.Uuid
-  quote        String         @db.Char(64)
-  tableName    String
-  status       OrderStatus    @default(PENDING)
-  total        Decimal        @db.Decimal(18, 2)
-  items        OrderItem[]
-  ticket       KitchenTicket?
+  notes           String?        @db.VarChar(300)
+  rejectionReason String?        @db.VarChar(200)
+  manual          Boolean        @default(false)
+  id              String         @id @default(uuid()) @db.Uuid
+  restaurantId    String         @db.Uuid
+  createdAt       DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @db.Timestamptz(3)
+  sessionId       String         @db.Uuid
+  session         TableSession   @relation(fields: [restaurantId, sessionId], references: [restaurantId, id], onDelete: Restrict)
+  number          String         @db.VarChar(12)
+  requestId       String         @db.Uuid
+  quote           String         @db.Char(64)
+  tableName       String
+  status          OrderStatus    @default(PENDING)
+  total           Decimal        @db.Decimal(18, 2)
+  items           OrderItem[]
+  ticket          KitchenTicket?
 
   @@unique([restaurantId, id])
   @@unique([restaurantId, number])
@@ -233,6 +253,7 @@ model Order {
 }
 
 model OrderItem {
+  variant String @default("")
   id           String             @id @default(uuid()) @db.Uuid
   restaurantId String             @db.Uuid
   createdAt    DateTime           @default(now()) @db.Timestamptz(3)
@@ -249,7 +270,7 @@ model OrderItem {
   billLine     BillItem?
 
   @@unique([restaurantId, id])
-  @@unique([restaurantId, orderId, menuItemId])
+  @@unique([restaurantId, orderId, menuItemId, variant])
   @@index([restaurantId, menuItemId])
 }
 
@@ -284,6 +305,9 @@ model KitchenTicketItem {
 }
 
 model Bill {
+  subtotal Decimal @db.Decimal(18, 2)
+  tax Decimal @db.Decimal(18, 2)
+  discount Decimal @db.Decimal(18, 2)
   id           String       @id @default(uuid()) @db.Uuid
   restaurantId String       @db.Uuid
   createdAt    DateTime     @default(now()) @db.Timestamptz(3)
@@ -323,6 +347,7 @@ model BillItem {
 }
 
 model Payment {
+  reference String? @db.VarChar(64)
   id           String        @id @default(uuid()) @db.Uuid
   restaurantId String        @db.Uuid
   createdAt    DateTime      @default(now()) @db.Timestamptz(3)
@@ -340,14 +365,15 @@ model Payment {
 }
 
 model ServiceRequest {
-  id           String       @id @default(uuid()) @db.Uuid
-  restaurantId String       @db.Uuid
-  createdAt    DateTime     @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime     @updatedAt @db.Timestamptz(3)
-  sessionId    String       @db.Uuid
-  session      TableSession @relation(fields: [restaurantId, sessionId], references: [restaurantId, id], onDelete: Restrict)
-  kind         RequestKind
-  resolvedAt   DateTime?    @db.Timestamptz(3)
+  acknowledgedAt DateTime?    @db.Timestamptz(3)
+  id             String       @id @default(uuid()) @db.Uuid
+  restaurantId   String       @db.Uuid
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
+  sessionId      String       @db.Uuid
+  session        TableSession @relation(fields: [restaurantId, sessionId], references: [restaurantId, id], onDelete: Restrict)
+  kind           RequestKind
+  resolvedAt     DateTime?    @db.Timestamptz(3)
 
   @@unique([restaurantId, id])
   @@index([restaurantId, resolvedAt, createdAt])
@@ -380,4 +406,25 @@ model AuditLog {
 
   @@unique([restaurantId, id])
   @@index([restaurantId, createdAt])
+}
+
+enum Dietary {
+  UNKNOWN
+  VEGETARIAN
+  NON_VEGETARIAN
+}
+
+// Platform enquiries predate tenant provisioning.
+model DemoEnquiry {
+  id String @id @db.Uuid
+  name String @db.VarChar(100)
+  restaurantName String @db.VarChar(100)
+  contact String @db.VarChar(254)
+  city String @db.VarChar(100)
+  message String @db.VarChar(400)
+  consentedAt DateTime @default(now())
+  notifiedAt DateTime?
+  attempts Int @default(0)
+  nextAttempt DateTime @default(now())
+  @@index([notifiedAt, nextAttempt])
 }

@@ -1,3 +1,4 @@
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 import { Injectable, Inject, UnauthorizedException } from '@nestjs/common';
 import { randomBytes, createHash } from 'node:crypto';
@@ -37,6 +38,7 @@ export type DiningContext = ReturnType<typeof sessionView>;
 export class TableService {
   constructor(
     private repo: TableRepository,
+    private events: EventEmitter2,
     @Inject('TABLE_BASE_URL') private base: string,
   ) {}
   async list(tenant: string, page: Page) {
@@ -71,8 +73,8 @@ export class TableService {
       }),
     };
   }
-  async qrContext(code: string) {
-    const table = await this.repo.preview(code);
+  async qrContext(code: string, slug?: string) {
+    const table = await this.repo.preview(code, slug);
     return {
       restaurantId: table.restaurantId,
       restaurantName: table.restaurant.name,
@@ -94,8 +96,8 @@ export class TableService {
   ) {
     return this.repo.withSession(context.restaurantId, context.sessionId, work);
   }
-  async preview(code: string) {
-    const table = await this.repo.preview(code);
+  async preview(code: string, slug?: string) {
+    const table = await this.repo.preview(code, slug);
     return {
       restaurantName: table.restaurant.name,
       tableName: table.name,
@@ -103,9 +105,19 @@ export class TableService {
       available: table.sessions.length === 0,
     };
   }
-  async start(code: string) {
+  async seat(tx: Prisma.TransactionClient, tenant: string, id: string) {
+    return sessionView(
+      await this.repo.seat(tx, tenant, id, digest(randomCode()), lifetimeMs),
+    );
+  }
+  async start(code: string, slug?: string) {
     const token = randomCode();
-    const session = await this.repo.start(code, digest(token), lifetimeMs);
+    const session = await this.repo.start(
+      code,
+      digest(token),
+      lifetimeMs,
+      slug,
+    );
     return { ...sessionView(session), token, tokenType: 'Bearer' };
   }
   async resolve(token: string): Promise<DiningContext> {
@@ -114,7 +126,8 @@ export class TableService {
     if (!row) throw new UnauthorizedException();
     return sessionView(row);
   }
-  close(tenant: string, sessionId: string) {
-    return this.repo.close(tenant, sessionId);
+  async close(tenant: string, sessionId: string, paidOnly = false) {
+    await this.repo.close(tenant, sessionId, paidOnly);
+    this.events.emit('operations.changed', { restaurantId: tenant, sessionId });
   }
 }

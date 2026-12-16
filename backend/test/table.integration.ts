@@ -114,16 +114,14 @@ test('tenant scoped table maintenance and staff permissions', async () => {
     .patch(path)
     .send({ capacity: 6, name: 'Patio' })
     .expect(200);
-  await tables(waiter)
-    .get(path)
-    .expect(200, {
-      id,
-      name: 'Patio',
-      capacity: 6,
-      enabled: true,
-      status: 'AVAILABLE',
-      session: null,
-    });
+  await tables(waiter).get(path).expect(200, {
+    id,
+    name: 'Patio',
+    capacity: 6,
+    enabled: true,
+    status: 'AVAILABLE',
+    session: null,
+  });
   await tables(waiter)
     .get(path + '/qr')
     .expect(403);
@@ -254,4 +252,21 @@ test('invalid QR, extra tenant fields and missing credentials fail closed', asyn
     .expect(400);
   await api().get('/api/v1/dining/session').expect(401);
   await current(randomBytes(32).toString('base64url')).expect(401);
+});
+
+test('restaurant slug binds preview, menu and session to the QR tenant', async () => {
+  const qr = await code(await create(owner));
+  const lookup = (id: string) =>
+    db.restaurant.findUniqueOrThrow({ where: { id }, select: { slug: true } });
+  const own = await lookup(a),
+    other = await lookup(b);
+  for (const path of ['preview', 'menu', 'sessions']) {
+    const post = (slug: string) =>
+      api()
+        .post('/api/v1/dining/' + path)
+        .send({ code: qr, slug });
+    await post('Invalid Name').expect(400);
+    await post(other.slug).expect(404);
+    await post(own.slug).expect(path === 'sessions' ? 201 : 200);
+  }
 });

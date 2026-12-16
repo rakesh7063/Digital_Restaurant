@@ -50,6 +50,7 @@ export async function demo(db: PrismaClient, platform = false) {
                     create: [
                       {
                         name: 'Masala Dosa',
+                        dietary: 'VEGETARIAN',
                         description:
                           'Crispy rice crêpe, spiced potatoes and coconut chutney',
                         price: '125.50',
@@ -71,7 +72,11 @@ export async function demo(db: PrismaClient, platform = false) {
                   name: 'Drinks',
                   items: {
                     create: [
-                      { name: 'Filter Coffee', price: '45.00' },
+                      {
+                        name: 'Filter Coffee',
+                        dietary: 'VEGETARIAN',
+                        price: '45.00',
+                      },
                       { name: 'Masala Chai', price: '35.00' },
                     ],
                   },

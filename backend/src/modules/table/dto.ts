@@ -16,6 +16,7 @@ export class UpdateTable extends PartialType(CreateTable, {
   @Optional() @IsBoolean() enabled?: boolean;
 }
 export class Scan {
+  @Optional() @Matches(/^(?=.{1,63}$)[a-z0-9]+(?:-[a-z0-9]+)*$/) slug?: string;
   @ApiProperty({ description: 'Code from the QR link fragment' })
   @Matches(/^[A-Za-z0-9_-]{43}$/)
   code!: string;

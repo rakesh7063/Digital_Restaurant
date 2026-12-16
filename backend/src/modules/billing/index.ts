@@ -32,6 +32,9 @@ const fields = {
   tableName: true,
   sessionId: true,
   total: true,
+  subtotal: true,
+  tax: true,
+  discount: true,
   paidAt: true,
   createdAt: true,
   items: {
@@ -42,6 +45,9 @@ const fields = {
 function view(row: Prisma.BillGetPayload<{ select: typeof fields }>) {
   return {
     ...row,
+    subtotal: row.subtotal.toFixed(2),
+    tax: row.tax.toFixed(2),
+    discount: row.discount.toFixed(2),
     total: row.total.toFixed(2),
     status: row.paidAt ? 'PAID' : 'OPEN',
     items: row.items.map((i) => ({
@@ -78,6 +84,16 @@ export class BillingService {
       }),
     );
   }
+  async receipt(restaurantId: string, sessionId: string) {
+    const row = await this.db.bill.findUnique({
+      where: { restaurantId_sessionId: { restaurantId, sessionId } },
+      select: {
+        ...fields,
+        payment: { select: { method: true, reference: true } },
+      },
+    });
+    return row ? [view(row)] : [];
+  }
   issue(actor: Principal, sessionId: string) {
     const { restaurantId } = actor;
     return this.ops.change(
@@ -99,10 +115,22 @@ export class BillingService {
         });
         if (!orders.length || orders.some((o) => o.status !== 'SERVED'))
           throw new ConflictException('Serve all orders first');
-        const total = orders.reduce(
+        const subtotal = orders.reduce(
           (sum, o) => sum.plus(o.total),
           new Prisma.Decimal(0),
         );
+        const settings = await tx.restaurantSettings.findUnique({
+          where: { restaurantId },
+        });
+        const rate = (base: Prisma.Decimal, bps = 0) =>
+          base
+            .mul(bps)
+            .div(10000)
+            .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+        const discount = rate(subtotal, settings?.discountBps);
+        const net = subtotal.minus(discount);
+        const tax = rate(net, settings?.taxBps);
+        const total = net.plus(tax);
         const lines = orders.flatMap((o) =>
           o.items.map(({ id, name, quantity, unitPrice, lineTotal }) => ({
             orderItemId: id,
@@ -116,6 +144,9 @@ export class BillingService {
           data: {
             ...scope,
             number: randomBytes(5).toString('hex').toUpperCase(),
+            subtotal,
+            discount,
+            tax,
             total,
             tableName: orders[0].tableName,
             items: { create: lines },
@@ -146,6 +177,14 @@ class Bills {
     @CurrentTenant() t: string,
   ) {
     return this.service.list(t);
+  }
+  @Get('bills/session/:sessionId')
+  @Roles('RESTAURANT_OWNER', 'MANAGER', 'CASHIER')
+  receipt(
+    @CurrentTenant() t: string,
+    @Param('sessionId', ParseUUIDPipe) id: string,
+  ) {
+    return this.service.receipt(t, id);
   }
   @Get('bills/:id')
   @Roles('RESTAURANT_OWNER', 'MANAGER', 'CASHIER', 'WAITER')

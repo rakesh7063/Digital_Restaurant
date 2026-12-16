@@ -53,7 +53,14 @@ export class StaffAccounts {
         id,
         roles: { some: {}, every: { role: { name: { in: permitted } } } },
       },
-      data: { active, passwordHash, updatedAt: new Date() },
+      data: {
+        active,
+        passwordHash,
+        updatedAt: new Date(),
+        ...(active === false || passwordHash
+          ? { resetDigest: null, resetExpiresAt: null }
+          : {}),
+      },
     });
     if (result.count !== 1) throw new NotFoundException();
     const owner = { restaurantId, userId: id };

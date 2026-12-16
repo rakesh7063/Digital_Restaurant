@@ -1,0 +1,38 @@
+@import '@fontsource-variable/inter';
+@import 'tailwindcss' source('./');
+@theme {
+  --font-sans: 'Inter Variable', sans-serif;
+  --color-primary: #13334a;
+  --color-accent: #0f766e;
+  --color-background: #f5f8f7;
+  --color-foreground: #243747;
+  --color-border: #d3e0df;
+  --color-ring: #0f766e;
+  --color-muted: #526879;
+}
+@layer base {
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+  h1 {
+    @apply text-3xl font-bold tracking-tight text-primary;
+  }
+  button,
+  a,
+  input {
+    @apply focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring;
+  }
+  button,
+  a {
+    @apply cursor-pointer;
+  }
+  button:disabled {
+    @apply opacity-60 cursor-wait;
+  }
+  label {
+    @apply text-sm font-semibold;
+  }
+  svg {
+    @apply shrink-0;
+  }
+}

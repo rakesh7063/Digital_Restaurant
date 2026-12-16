@@ -12,9 +12,18 @@ export class CartRepository {
       where: { restaurantId, sessionId },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: {
+        id: true,
+        variant: true,
         quantity: true,
         menuItem: {
-          select: { id: true, name: true, price: true, available: true },
+          select: {
+            sizes: true,
+            extras: true,
+            id: true,
+            name: true,
+            price: true,
+            available: true,
+          },
         },
       },
     });
@@ -24,10 +33,11 @@ export class CartRepository {
     { restaurantId, sessionId }: DiningContext,
     menuItemId: string,
     quantity: number,
+    variant: string,
   ) {
-    const key = { restaurantId, sessionId, menuItemId };
+    const key = { restaurantId, sessionId, menuItemId, variant };
     return tx.cartItem.upsert({
-      where: { restaurantId_sessionId_menuItemId: key },
+      where: { restaurantId_sessionId_menuItemId_variant: key },
       create: { ...key, quantity },
       update: { quantity },
     });
@@ -36,9 +46,10 @@ export class CartRepository {
     tx: Prisma.TransactionClient,
     { restaurantId, sessionId }: DiningContext,
     menuItemId?: string,
+    lineId?: string,
   ) {
     return tx.cartItem.deleteMany({
-      where: { restaurantId, sessionId, menuItemId },
+      where: { restaurantId, sessionId, menuItemId, id: lineId },
     });
   }
 }

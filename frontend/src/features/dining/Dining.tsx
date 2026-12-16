@@ -1,0 +1,411 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  Link,
+  Navigate,
+  useLocation,
+  useNavigate,
+  useParams,
+} from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { io } from 'socket.io-client';
+import { ArrowLeft, ChefHat, ShoppingBag } from 'lucide-react';
+import { Button } from '@/components/ui';
+import { Loading, Notice } from '@/components/shared';
+import { ApiError } from '@/lib/api';
+import { cn } from '@/lib/utils';
+import {
+  restore,
+  forget,
+  save,
+  scan,
+  attempt,
+  begin,
+  browse,
+  readVisit,
+  call,
+  change,
+  submit,
+  inr,
+  type Selection,
+  type Visit,
+} from './api';
+import { Catalog, Basket, Tracking, Receipt, label } from './Components';
+
+function Entry({ code }: { code: string }) {
+  const { slug } = useParams();
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  useEffect(() => {
+    client.removeQueries({ queryKey: ['guest'] });
+    let valid = false;
+    try {
+      valid = scan(code, slug);
+    } catch {
+      valid = false;
+    }
+    navigate(valid ? '/guest/menu' : '/guest/rescan', { replace: true });
+  }, [code, slug, client, navigate]);
+  return <Loading />;
+}
+export default function Dining() {
+  const { token } = useParams();
+  const { pathname, hash } = useLocation();
+  if (token !== undefined || pathname === '/api/v1/dining/scan')
+    return <Entry code={token ?? hash.slice(1)} />;
+  const visit = restore();
+  if (!visit) return <Navigate replace to="/guest/rescan" />;
+  return <Workspace key={visit.scope} visit={visit} />;
+}
+
+function Workspace({ visit }: { visit: Visit }) {
+  const { active, scope } = visit;
+  const { id } = useParams();
+  const location = useLocation();
+  const checkout = location.pathname === '/guest/cart';
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const locked = useRef(false);
+  const [notes, setNotes] = useState(() =>
+    active ? (attempt(active.sessionId)?.notes ?? '') : '',
+  );
+  const [busy, setBusy] = useState(false);
+  const [live, setLive] = useState(false);
+  const [message, setMessage] = useState('');
+  const prefix = ['guest', scope];
+  const menu = useQuery({
+    queryKey: [...prefix, 'menu'],
+    queryFn: () => browse(visit),
+    staleTime: 0,
+    refetchInterval: 30000,
+    gcTime: 0,
+  });
+  const details = useQuery({
+    queryKey: [...prefix, active?.restaurantId, active?.sessionId],
+    enabled: !!active,
+    queryFn: () => readVisit(active!),
+    refetchInterval: live ? 30000 : 6000,
+    staleTime: 0,
+    gcTime: 0,
+  });
+  const data = details.data;
+  const error = details.error ?? menu.error;
+  const expired =
+    error instanceof ApiError && [400, 401, 403, 404].includes(error.status);
+  const previous = useRef<string | undefined>(undefined);
+  const expected = useRef<string | undefined>(undefined);
+  const currentQuote = data?.basket.quote;
+  useEffect(() => {
+    if (
+      checkout &&
+      previous.current &&
+      previous.current !== currentQuote &&
+      expected.current !== currentQuote
+    )
+      setMessage('Prices or availability changed. Review the updated cart.');
+    previous.current = currentQuote;
+    expected.current = undefined;
+  }, [checkout, currentQuote]);
+  useEffect(() => {
+    if (expired) {
+      if (restore()?.scope === scope) forget();
+      client.removeQueries({ queryKey: ['guest', scope] });
+      navigate('/guest/rescan', { replace: true });
+    }
+  }, [expired, client, navigate, scope]);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
+  const token = active?.token,
+    expiresAt = active?.expiresAt;
+  useEffect(() => {
+    if (!token || !expiresAt || expired) return;
+    const refresh = () => {
+      if (!locked.current)
+        void client.invalidateQueries({ queryKey: ['guest', scope] });
+    };
+    const socket = io('/updates', { auth: { diningToken: token } });
+    socket.on('connect', () => {
+      setLive(true);
+      refresh();
+    });
+    socket.on('disconnect', () => setLive(false));
+    socket.on('changed', refresh);
+    window.addEventListener('online', refresh);
+    const timer = setTimeout(
+      refresh,
+      Math.max(0, Date.parse(expiresAt) - Date.now() + 500),
+    );
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('online', refresh);
+      socket.disconnect();
+    };
+  }, [scope, token, expiresAt, client, expired]);
+
+  async function run(action: () => Promise<void>) {
+    if (locked.current || restore()?.scope !== scope) return;
+    if (!navigator.onLine) {
+      setMessage('You are offline. Reconnect before trying again.');
+      return;
+    }
+    locked.current = true;
+    setBusy(true);
+    setMessage('');
+    try {
+      await client.cancelQueries({ queryKey: prefix });
+      await action();
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : 0;
+      if (restore()?.scope !== scope) return;
+      if (status === 401 || status === 403) {
+        forget();
+        navigate('/guest/rescan', { replace: true });
+        return;
+      }
+      setMessage(
+        [404, 409].includes(status)
+          ? 'Details changed. Review the latest menu and cart.'
+          : e instanceof ApiError
+            ? e.message
+            : 'Could not confirm the change. Check your connection and retry.',
+      );
+    } finally {
+      if (restore()?.scope === scope)
+        await client.invalidateQueries({ queryKey: prefix });
+      locked.current = false;
+      setBusy(false);
+    }
+  }
+  const retry = active && !!attempt(active.sessionId);
+  const place = () =>
+    run(async () => {
+      if (!active) return;
+      const row = await submit(active, currentQuote, notes);
+      setNotes('');
+      if (restore()?.scope === scope)
+        navigate('/guest/orders/' + row.id, { replace: true });
+    });
+  const adjust = (item: string, quantity: number, selection?: Selection) =>
+    run(async () => {
+      if (!active || retry) return;
+      const basket = await change(active.token, item, quantity, selection);
+      if (!basket.count) setNotes('');
+      expected.current = basket.quote;
+      if (data && restore()?.scope === scope)
+        client.setQueryData(
+          [...prefix, active.restaurantId, active.sessionId],
+          { ...data, basket },
+        );
+    });
+  const start = () =>
+    run(async () => {
+      const next = await begin(visit);
+      if (restore()?.scope === scope) {
+        save(next);
+        navigate('/guest/menu', { replace: true });
+      }
+    });
+  if (expired) return <Loading />;
+  if (error)
+    return (
+      <main className="p-5">
+        <Notice
+          title={error.message}
+          retry={() => client.invalidateQueries({ queryKey: prefix })}
+        >
+          <p>
+            Check your connection before continuing. Your order status will
+            refresh when you reconnect.
+          </p>
+        </Notice>
+      </main>
+    );
+  if (!menu.data || (active && !data)) return <Loading />;
+  const restaurant = menu.data;
+  const order = data?.orders.find((o) => o.id === id);
+  const basket = data?.basket;
+  const bill = data?.bill;
+  const onMenu = !checkout && !id;
+  const action = !active ? (
+    restaurant.available ? (
+      <Button className="w-full" onClick={start}>
+        Start dining
+      </Button>
+    ) : (
+      <p>This table is occupied. Ask a waiter for help.</p>
+    )
+  ) : !bill && basket ? (
+    <Button asChild className="w-full">
+      <Link to="/guest/cart">
+        <ShoppingBag />
+        View cart · {basket.count} · {inr(basket.subtotal)}
+      </Link>
+    </Button>
+  ) : null;
+  return (
+    <main className="guest-shell min-h-dvh [overflow-wrap:anywhere] pb-32">
+      <header className="bg-primary text-white">
+        <div className="mx-auto max-w-5xl space-y-3 px-5 py-7">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-teal-100">
+            <span className="flex items-center gap-2">
+              <ChefHat />
+              Dine in
+            </span>
+            <span className="rounded-full bg-white/10 px-4 py-2">
+              {restaurant.tableName}
+            </span>
+          </div>
+          <h1 className="text-white">{restaurant.restaurantName}</h1>
+          <p className="text-sm text-teal-100">
+            {active && (
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'mr-2 inline-block size-2 rounded-full',
+                  live ? 'bg-emerald-300' : 'bg-amber-200',
+                )}
+              />
+            )}
+            {active
+              ? live
+                ? 'Live updates'
+                : 'Checking for updates every 6 seconds'
+              : 'Browse the menu before starting your visit.'}
+          </p>
+        </div>
+      </header>
+      <fieldset
+        className="mx-auto min-w-0 max-w-5xl space-y-5 px-4 pt-5"
+        disabled={busy}
+        aria-busy={busy}
+      >
+        {!onMenu && (
+          <Button asChild variant="outline">
+            <Link to="/guest/menu">
+              <ArrowLeft />
+              Back to menu
+            </Link>
+          </Button>
+        )}
+        {message && (
+          <p
+            className="sticky top-2 z-20 rounded-xl bg-amber-100 p-4"
+            role="alert"
+          >
+            {message}
+          </p>
+        )}
+        {retry && !busy && (
+          <div className="space-y-3 rounded-xl bg-amber-100 p-4">
+            <p>
+              We couldn’t confirm your last submission. Retry with the same
+              order reference to check the result.
+            </p>
+            {(!checkout || bill) && (
+              <Button onClick={place}>Retry same order</Button>
+            )}
+          </div>
+        )}
+        {bill && <Receipt bill={bill} />}
+        {active && data && bill?.status !== 'PAID' && (
+          <div className="flex flex-wrap gap-2">
+            {Object.entries({
+              WAITER: 'Call waiter',
+              WATER: 'Water please',
+              BILL: 'Request bill',
+            }).map(([kind, title]) => {
+              if (kind === 'BILL' && bill) return null;
+              const waiting = data.requests.find((r) => r.kind === kind);
+              return (
+                <Button
+                  key={kind}
+                  disabled={!!waiting}
+                  className="grow px-3"
+                  variant="outline"
+                  onClick={() =>
+                    run(async () => {
+                      await call(active.token, kind);
+                      setMessage('Request sent to staff.');
+                    })
+                  }
+                >
+                  {title}
+                  {waiting?.acknowledgedAt
+                    ? ' · Acknowledged'
+                    : waiting
+                      ? ' · Sent'
+                      : ''}
+                </Button>
+              );
+            })}
+          </div>
+        )}
+        {id &&
+          (order ? (
+            <Tracking order={order} />
+          ) : (
+            <Notice title="Order unavailable">
+              <p>Only orders for this visit are available.</p>
+            </Notice>
+          ))}
+        {data?.orders.map(
+          (row) =>
+            row.id !== id && (
+              <Link
+                className="flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-xl bg-teal-50 p-4 font-semibold text-accent"
+                key={row.id}
+                to={'/guest/orders/' + row.id}
+              >
+                Order #{row.number}
+                <span>
+                  {label(row.status)} · {inr(row.total)}
+                </span>
+              </Link>
+            ),
+        )}
+        {checkout &&
+          !bill &&
+          (basket ? (
+            <Basket
+              cart={basket}
+              adjust={adjust}
+              notes={notes}
+              onNotes={setNotes}
+              place={place}
+              retry={!!retry}
+            />
+          ) : (
+            <Navigate replace to="/guest/menu" />
+          ))}
+        {onMenu && (
+          <div
+            className={cn(
+              'grid gap-6',
+              !bill && 'md:grid-cols-[minmax(0,1fr)_19rem]',
+            )}
+          >
+            <Catalog
+              menu={restaurant}
+              cart={basket}
+              adjust={active && !bill && !retry ? adjust : undefined}
+            />
+            {!bill && (
+              <aside className="sticky top-5 hidden self-start md:block">
+                {basket ? (
+                  <Basket cart={basket} adjust={adjust} retry={!!retry} />
+                ) : (
+                  action
+                )}
+              </aside>
+            )}
+            {!bill && (
+              <div className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-white p-4 md:hidden">
+                {action}
+              </div>
+            )}
+          </div>
+        )}
+      </fieldset>
+    </main>
+  );
+}

@@ -5,6 +5,9 @@ import { Database } from '../../database/database.module';
 export const orderFields = {
   id: true,
   number: true,
+  notes: true,
+  manual: true,
+  rejectionReason: true,
   tableName: true,
   sessionId: true,
   createdAt: true,

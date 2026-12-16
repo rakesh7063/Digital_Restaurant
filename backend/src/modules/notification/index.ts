@@ -109,6 +109,7 @@ class ServiceDesk {
         id: true,
         sessionId: true,
         kind: true,
+        acknowledgedAt: true,
         createdAt: true,
         session: { select: { table: { select: { name: true } } } },
       },
@@ -117,6 +118,27 @@ class ServiceDesk {
       ...row,
       tableName: session.table.name,
     }));
+  }
+  acknowledge(actor: Principal, id: string) {
+    const { restaurantId } = actor;
+    return this.ops.change(
+      restaurantId,
+      actor.id,
+      'REQUEST_ACKNOWLEDGED',
+      async (tx) => {
+        const row = await tx.serviceRequest.findUniqueOrThrow({
+          where: { restaurantId_id: { restaurantId, id } },
+        });
+        const acknowledgedAt = new Date();
+        const result = await tx.serviceRequest.updateMany({
+          where: { restaurantId, id, resolvedAt: null, acknowledgedAt: null },
+          data: { acknowledgedAt },
+        });
+        if (!result.count)
+          throw new ConflictException('Request already handled');
+        return { id, sessionId: row.sessionId, value: { id, acknowledgedAt } };
+      },
+    );
   }
   resolve(actor: Principal, id: string) {
     const { restaurantId } = actor;
@@ -137,13 +159,23 @@ class ServiceDesk {
       },
     );
   }
-  recent(restaurantId: string) {
-    return this.db.notification.findMany({
+  async recent(restaurantId: string) {
+    const rows = await this.db.notification.findMany({
       where: { restaurantId },
-      select: { id: true, kind: true, createdAt: true, resourceId: true },
-      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        kind: true,
+        createdAt: true,
+        resourceId: true,
+        session: { select: { table: { select: { name: true } } } },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: 30,
     });
+    return rows.map(({ session, ...event }) => ({
+      ...event,
+      tableName: session.table.name,
+    }));
   }
 }
 @ApiTags('Service')
@@ -166,6 +198,14 @@ class ServiceController {
   @Roles('RESTAURANT_OWNER', 'MANAGER', 'WAITER', 'CASHIER')
   list(@CurrentTenant() t: string) {
     return this.desk.list(t);
+  }
+  @Post('requests/:id/acknowledge')
+  @Roles('RESTAURANT_OWNER', 'MANAGER', 'WAITER')
+  acknowledge(
+    @CurrentUser() actor: Principal,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.desk.acknowledge(actor, id);
   }
   @Post('requests/:id/resolve')
   @Roles('RESTAURANT_OWNER', 'MANAGER', 'WAITER', 'CASHIER')

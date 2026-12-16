@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 540 430"
+          aria-hidden="true"
+          fill="none"
+          stroke="#b1dfd2"
+          stroke-width="2"
+        >
+          <path
+            d="M0 117Q155 25 315 104T540 138M0 130Q155 38 315 117T540 151M0 324Q138 400 286 345T540 330M0 335Q138 411 286 356T540 341"
+            opacity=".35"
+          />
+          <circle cx="262" cy="215" r="163" fill="#0f655e" />
+          <circle cx="262" cy="215" r="150" />
+          <circle cx="262" cy="215" r="117" fill="#f9e9c5" />
+          <g stroke="#0f655e" stroke-width="3" stroke-linecap="round">
+            <path
+              d="M210 283q64-31 84-137M240 260q-52-16-38-71 49 15 38 71ZM264 231q54-36 65 2-41 35-65-2ZM282 192q-52-30-28-61 35 12 28 61ZM290 167q7-38 40-25-3 33-40 25Z"
+            />
+            <path d="m207 203 33 57m24-29 50-2m-53-82 20 42" />
+            <circle cx="275" cy="277" r="13" fill="#f18b56" />
+            <circle cx="307" cy="270" r="6" fill="#f18b56" />
+          </g>
+          <path
+            d="M50 91v60q0 18 14 18v151q4 14 9 0V169q14 0 14-18V91m-25 0v60m12-60v60M459 95q-32 32-23 116h14v111q4 14 9 0Z"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+            stroke-width="3"
+          />
+          <path
+            d="M413 20v62m-31-31h62m-51-20 40 40m-40 0 40-40M107 337v60m-30-30h60m-50-20 40 40m-40 0 40-40"
+            stroke-width="3"
+          />
+        </svg>

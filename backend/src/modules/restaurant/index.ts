@@ -12,12 +12,29 @@ import {
   ApiTags,
   PartialType,
 } from '@nestjs/swagger';
-import { IsTimeZone } from 'class-validator';
+import {
+  IsString,
+  Matches,
+  MaxLength,
+  IsTimeZone,
+  IsInt,
+  Min,
+  Max,
+} from 'class-validator';
 import { DatabaseModule, Database } from '../../database/database.module';
 import { Name, requireChanges } from '../../common/input';
-import { Roles, CurrentTenant } from '../auth';
+import { Roles, CurrentTenant, PlatformSafe } from '../auth';
 
+class BillingRates {
+  @ApiProperty() @IsInt() @Min(0) @Max(10000) taxBps!: number;
+  @ApiProperty() @IsInt() @Min(0) @Max(10000) discountBps!: number;
+}
 class RestaurantDetails {
+  @ApiProperty() @IsString() @MaxLength(300) address!: string;
+  @ApiProperty()
+  @MaxLength(2048)
+  @Matches(/^(?:https:\/\/[a-z0-9.-]+(?::\d+)?(?:[/?#][^\s]*)?)?$/i)
+  logoUrl!: string;
   @Name(150) name!: string;
   @ApiProperty({ example: 'Asia/Kolkata' }) @IsTimeZone() timeZone!: string;
 }
@@ -27,19 +44,40 @@ class UpdateRestaurant extends PartialType(RestaurantDetails, {
 const select = {
   id: true,
   name: true,
+  address: true,
+  logoUrl: true,
   settings: { select: { timeZone: true } },
 };
 @Injectable()
 class RestaurantRepository {
   constructor(private db: Database) {}
+  async rates(restaurantId: string, values?: BillingRates) {
+    const select = { taxBps: true, discountBps: true };
+    if (!values)
+      return (
+        (await this.db.restaurantSettings.findUnique({
+          where: { restaurantId },
+          select,
+        })) ?? { taxBps: 0, discountBps: 0 }
+      );
+    const { taxBps, discountBps } = values;
+    return this.db.restaurantSettings.upsert({
+      where: { restaurantId },
+      create: { restaurantId, taxBps, discountBps },
+      update: { taxBps, discountBps },
+      select,
+    });
+  }
   get(id: string) {
     return this.db.restaurant.findUniqueOrThrow({ where: { id }, select });
   }
-  update(id: string, { name, timeZone }: UpdateRestaurant) {
+  update(id: string, { name, timeZone, address, logoUrl }: UpdateRestaurant) {
     return this.db.restaurant.update({
       where: { id },
       data: {
         name,
+        address,
+        logoUrl,
         settings:
           timeZone === undefined
             ? undefined
@@ -52,14 +90,21 @@ class RestaurantRepository {
 @Injectable()
 class RestaurantService {
   constructor(private repo: RestaurantRepository) {}
+  rates(id: string, values?: BillingRates) {
+    return this.repo.rates(id, values);
+  }
   private view(row: {
     id: string;
     name: string;
+    address: string | null;
+    logoUrl: string | null;
     settings: { timeZone: string } | null;
   }) {
     return {
       id: row.id,
       name: row.name,
+      ...(row.address ? { address: row.address } : {}),
+      ...(row.logoUrl ? { logoUrl: row.logoUrl } : {}),
       timeZone: row.settings?.timeZone ?? 'UTC',
     };
   }
@@ -76,8 +121,18 @@ class RestaurantService {
 @Controller('restaurant')
 class RestaurantController {
   constructor(private service: RestaurantService) {}
-  @Get() get(@CurrentTenant() tenant: string) {
+  @PlatformSafe() @Get() get(@CurrentTenant() tenant: string) {
     return this.service.get(tenant);
+  }
+  @Get('billing')
+  @Roles('RESTAURANT_OWNER')
+  rates(@CurrentTenant() id: string) {
+    return this.service.rates(id);
+  }
+  @Patch('billing')
+  @Roles('RESTAURANT_OWNER')
+  setRates(@CurrentTenant() id: string, @Body() values: BillingRates) {
+    return this.service.rates(id, values);
   }
   @Patch()
   @Roles('RESTAURANT_OWNER')

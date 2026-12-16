@@ -1,20 +1,26 @@
 import { createHash } from 'node:crypto';
 import { Injectable, ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { MenuService } from '../menu';
+import { priceChoice, variantKey, MenuService } from '../menu';
 import { TableService, DiningContext } from '../table';
 import { CartRepository } from './repository';
 
 function summary(rows: Awaited<ReturnType<CartRepository['lines']>>) {
   let subtotal = new Prisma.Decimal(0);
   let count = 0;
-  const items = rows.map(({ quantity, menuItem }) => {
-    const { name, price, id, available } = menuItem;
+  const items = rows.map(({ id: lineId, variant, quantity, menuItem }) => {
+    const { id } = menuItem;
+    const { name, price, valid, size, extras } = priceChoice(menuItem, variant);
+    const available = menuItem.available && valid;
     const total = available ? price.times(quantity) : new Prisma.Decimal(0);
     subtotal = subtotal.plus(total);
     count += quantity;
     return {
       menuItemId: id,
+      lineId,
+      variant,
+      size,
+      extras,
       name,
       quantity,
       available,
@@ -34,8 +40,11 @@ export class DiningService {
     private menu: MenuService,
     private cart: CartRepository,
   ) {}
-  async browse(code: string) {
-    const { restaurantId, ...context } = await this.tables.qrContext(code);
+  async browse(code: string, slug?: string) {
+    const { restaurantId, ...context } = await this.tables.qrContext(
+      code,
+      slug,
+    );
     return { ...context, categories: await this.menu.catalog(restaurantId) };
   }
   private read(tx: Prisma.TransactionClient, session: DiningContext) {
@@ -52,14 +61,21 @@ export class DiningService {
     for (const id of before.items.map((i) => i.menuItemId).sort())
       await this.menu.requireAvailable(tx, session.restaurantId, id);
     const locked = await this.read(tx, session);
-    if (locked.quote !== quote) throw new ConflictException('Prices changed');
+    if (locked.items.some((i) => !i.available) || locked.quote !== quote)
+      throw new ConflictException('Prices changed');
     await this.cart.remove(tx, session);
     return locked;
   }
   current(session: DiningContext) {
     return this.tables.withSession(session, (tx) => this.read(tx, session));
   }
-  set(session: DiningContext, id: string, quantity: number) {
+  set(
+    session: DiningContext,
+    id: string,
+    quantity: number,
+    size?: string,
+    extras?: string[],
+  ) {
     return this.tables.withSession(session, async (tx) => {
       if (
         await tx.bill.findUnique({
@@ -72,14 +88,21 @@ export class DiningService {
         })
       )
         throw new ConflictException('Bill already issued');
-      await this.menu.requireAvailable(tx, session.restaurantId, id);
-      await this.cart.set(tx, session, id, quantity);
+      const dish = await this.menu.requireAvailable(
+        tx,
+        session.restaurantId,
+        id,
+      );
+      const variant = variantKey(dish, size, extras);
+      if (!priceChoice(dish, variant).valid)
+        throw new ConflictException('Review the available options');
+      await this.cart.set(tx, session, id, quantity, variant);
       return this.read(tx, session);
     });
   }
-  remove(session: DiningContext, id?: string) {
+  remove(session: DiningContext, id?: string, lineId?: string) {
     return this.tables.withSession(session, async (tx) => {
-      await this.cart.remove(tx, session, id);
+      await this.cart.remove(tx, session, id, lineId);
       return this.read(tx, session);
     });
   }

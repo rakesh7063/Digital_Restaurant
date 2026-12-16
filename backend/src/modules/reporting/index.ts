@@ -7,10 +7,13 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags, ApiProperty } from '@nestjs/swagger';
+import { Prisma } from '@prisma/client';
+import { Optional } from '../../common/input';
 import { IsDateString, Matches } from 'class-validator';
 import { DatabaseModule, Database } from '../../database/database.module';
 import { Roles, CurrentTenant } from '../auth';
 class Range {
+  @Optional() @Matches(/^1$/) local?: string;
   @ApiProperty()
   @Matches(/^\d{4}-\d\d-\d\d$/)
   @IsDateString({ strict: true })
@@ -23,50 +26,87 @@ class Range {
 @Injectable()
 class Reports {
   constructor(private db: Database) {}
-  async sales(restaurantId: string, { from, to }: Range) {
-    const gte = new Date(from),
+  async sales(restaurantId: string, { from, to, local }: Range) {
+    let gte = new Date(from),
       lt = new Date(Date.parse(to) + 86400000);
     if (lt <= gte || lt.getTime() - gte.getTime() > 366 * 86400000)
       throw new BadRequestException('Choose 1 to 366 days');
+    const zone = local
+      ? ((
+          await this.db.restaurantSettings.findUnique({
+            where: { restaurantId },
+            select: { timeZone: true },
+          })
+        )?.timeZone ?? 'UTC')
+      : 'UTC';
+    if (local) {
+      const [bounds] = await this.db.$queryRaw<
+        { start: Date; end: Date }[]
+      >`SELECT ${from}::date::timestamp AT TIME ZONE ${zone} AS start, (${to}::date+1)::timestamp AT TIME ZONE ${zone} AS "end"`;
+      gte = bounds.start;
+      lt = bounds.end;
+    }
     const scope = { restaurantId, createdAt: { gte, lt } };
-    const [payments, methods, orders, open, top] = await this.db.$transaction(
-      [
-        this.db.payment.aggregate({
-          where: scope,
-          _count: true,
-          _sum: { amount: true },
-        }),
-        this.db.payment.groupBy({
-          by: ['method'],
-          orderBy: { method: 'asc' },
-          where: scope,
-          _count: true,
-          _sum: { amount: true },
-        }),
-        this.db.order.groupBy({
-          by: ['status'],
-          orderBy: { status: 'asc' },
-          where: scope,
-          _count: true,
-        }),
-        this.db.bill.aggregate({
-          where: { restaurantId, paidAt: null },
-          _sum: { total: true },
-          _count: true,
-        }),
-        this.db.billItem.groupBy({
-          by: ['name'],
-          where: { restaurantId, bill: { payment: { is: scope } } },
-          _sum: { quantity: true, lineTotal: true },
-          orderBy: { _sum: { quantity: 'desc' } },
-          take: 10,
-        }),
-      ],
-      { isolationLevel: 'RepeatableRead' },
-    );
+    const [payments, methods, orders, open, top, daily, history] =
+      await this.db.$transaction(
+        [
+          this.db.payment.aggregate({
+            where: scope,
+            _count: true,
+            _sum: { amount: true },
+          }),
+          this.db.payment.groupBy({
+            by: ['method'],
+            orderBy: { method: 'asc' },
+            where: scope,
+            _count: true,
+            _sum: { amount: true },
+          }),
+          this.db.order.groupBy({
+            by: ['status'],
+            orderBy: { status: 'asc' },
+            where: scope,
+            _count: true,
+          }),
+          this.db.bill.aggregate({
+            where: { restaurantId, paidAt: null },
+            _sum: { total: true },
+            _count: true,
+          }),
+          this.db.billItem.groupBy({
+            by: ['name'],
+            where: { restaurantId, bill: { payment: { is: scope } } },
+            _sum: { quantity: true, lineTotal: true },
+            orderBy: { _sum: { quantity: 'desc' } },
+            take: 10,
+          }),
+          this.db.$queryRaw<
+            { day: string; amount: Prisma.Decimal }[]
+          >`SELECT to_char("createdAt" AT TIME ZONE ${zone},'YYYY-MM-DD') AS day,sum(amount) AS amount FROM "Payment" WHERE "restaurantId"=${restaurantId}::uuid AND "createdAt">=${gte} AND "createdAt"<${lt} GROUP BY 1 ORDER BY 1`,
+          this.db.order.findMany({
+            where: scope,
+            select: {
+              number: true,
+              tableName: true,
+              status: true,
+              total: true,
+              createdAt: true,
+            },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take: 100,
+          }),
+        ],
+        { isolationLevel: 'RepeatableRead' },
+      );
     return {
       from,
       to,
+      timeZone: zone,
+      daily: daily.map((d) => ({ day: d.day, amount: d.amount.toFixed(2) })),
+      history: history.map((o) => ({ ...o, total: o.total.toFixed(2) })),
+      averageBill: payments._count
+        ? payments._sum.amount!.div(payments._count).toFixed(2)
+        : '0.00',
       revenue: payments._sum?.amount?.toFixed(2) ?? '0.00',
       paidBills: payments._count,
       outstanding: open._sum?.total?.toFixed(2) ?? '0.00',

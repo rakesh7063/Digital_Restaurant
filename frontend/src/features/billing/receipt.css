@@ -1,0 +1,20 @@
+.receipt-print {
+  display: none;
+}
+@media print {
+  body:has(> .receipt-print) > :not(.receipt-print) {
+    display: none !important;
+  }
+  body:has(> .receipt-print) {
+    background: white;
+    color: black;
+  }
+  .receipt-print {
+    display: block;
+    max-width: 100mm;
+    margin: auto;
+  }
+  .receipt-print li {
+    break-inside: avoid;
+  }
+}

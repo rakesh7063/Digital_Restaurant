@@ -1,0 +1,30 @@
+@media print {
+  body:has(.table-code)
+    :has(.table-code)
+    > :not(.table-code):not(:has(.table-code)) {
+    display: none !important;
+  }
+  body:has(.table-code),
+  body:has(.table-code) :has(.table-code) {
+    display: block;
+    background: white;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    height: auto;
+    min-height: 0;
+    max-width: none;
+    overflow: visible;
+  }
+  body:has(.table-code) dialog {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+  }
+  body:has(.table-code) dialog::backdrop {
+    background: white;
+  }
+  .table-code {
+    color: black;
+  }
+}

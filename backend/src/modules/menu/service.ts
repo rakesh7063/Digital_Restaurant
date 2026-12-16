@@ -1,3 +1,4 @@
+import { validateOptions } from './options';
 import { Prisma } from '@prisma/client';
 import {
   ConflictException,
@@ -12,12 +13,20 @@ function categoryView({ id, name }: { id: string; name: string }) {
   return { id, name };
 }
 function itemView(row: Awaited<ReturnType<MenuRepository['item']>>) {
-  const { id, name, categoryId, description, available, price } = row;
+  const { id, name, categoryId, description, imageUrl, available, price } = row;
   return {
     id,
     name,
     categoryId,
     description,
+    ...(Array.isArray(row.sizes) && row.sizes.length
+      ? { sizes: row.sizes }
+      : {}),
+    ...(Array.isArray(row.extras) && row.extras.length
+      ? { extras: row.extras }
+      : {}),
+    dietary: row.dietary,
+    ...(imageUrl ? { imageUrl } : {}),
     available,
     price: price.toFixed(2),
   };
@@ -39,6 +48,7 @@ export class MenuService {
     const item = await this.repo.lockItem(tx, tenant, id);
     if (!item) throw new NotFoundException();
     if (!item.available) throw new ConflictException('Item is unavailable');
+    return item;
   }
   async categories(tenant: string, page: Page) {
     return paginate(
@@ -65,10 +75,12 @@ export class MenuService {
     return itemView(await this.repo.item(tenant, id));
   }
   async addItem(tenant: string, input: ItemInput) {
+    validateOptions(input);
     return itemView(await this.repo.addItem(tenant, input));
   }
   async editItem(tenant: string, id: string, input: EditItem) {
     requireChanges(input);
+    validateOptions(input);
     return itemView(await this.repo.editItem(tenant, id, input));
   }
   removeItem(tenant: string, id: string) {
