@@ -37,7 +37,7 @@ class Reports {
             where: { restaurantId },
             select: { timeZone: true },
           })
-        )?.timeZone ?? 'UTC')
+        )?.timeZone ?? 'Asia/Kolkata')
       : 'UTC';
     if (local) {
       const [bounds] = await this.db.$queryRaw<

@@ -21,9 +21,9 @@ export async function verifyOwner(browser, base, credentials, errors) {
   await expect(p.getByText('Recorded sales')).toBeVisible({ timeout: 12000 });
   const main = p.locator('main');
   for (const label of [
-    '₹300.00',
-    '₹150.00',
-    '₹251.00',
+    '₹924.50',
+    '₹462.25',
+    '₹875.50',
     '₹49.00',
     'Masala Dosa',
     'Filter Coffee',
@@ -62,7 +62,7 @@ export async function verifyOwner(browser, base, credentials, errors) {
   await btn('Apply dates').click();
   await expect(p.getByText('No recorded sales for these dates.')).toBeVisible();
   await btn('Today').click();
-  await expect(main).toContainText('₹300.00');
+  await expect(main).toContainText('₹924.50');
   await link('Menu');
   await btn('Add category').click();
   await field('Category name').fill('Specials');
@@ -139,20 +139,23 @@ export async function verifyOwner(browser, base, credentials, errors) {
   const updated = btn('Edit Evening shift').locator('..');
   await expect(updated).toContainText('Kitchen staff');
   await expect(updated).toContainText('Inactive');
-  await link('Settings');
-  await field('Address').fill('Garden Road');
+  await link('Edit address');
+  await expect(field('Time zone')).toHaveValue('Asia/Kolkata');
+  await field('Address').fill('Garden Road\nKolkata 700001');
   await field('Restaurant name').fill('Garden Cafe');
   await field('Time zone').fill('UTC');
   await btn('Save profile').click();
   await expect(p.getByText('Changes saved')).toBeVisible();
+  await field('Water per request (INR)').fill('18.25');
   await field('Tax (%)').fill('5.25');
   await field('Discount (%)').fill('2');
   await btn('Save rates').click();
   await expect(p.getByText('Changes saved')).toHaveCount(2);
   await p.reload();
+  await expect(field('Water per request (INR)')).toHaveValue('18.25');
   await expect(field('Tax (%)')).toHaveValue('5.25');
   await expect(field('Discount (%)')).toHaveValue('2');
-  await expect(field('Address')).toHaveValue('Garden Road');
+  await expect(field('Address')).toHaveValue('Garden Road\nKolkata 700001');
   await expect(field('Restaurant name')).toHaveValue('Garden Cafe');
   await expect(field('Time zone')).toHaveValue('UTC');
   await p.close();

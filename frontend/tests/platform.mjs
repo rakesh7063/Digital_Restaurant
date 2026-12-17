@@ -120,7 +120,7 @@ export async function verifyPlatform(page, browser, base, seeds, mail) {
   await expect(page.getByRole('dialog')).toContainText(email);
   await field('Plan name').fill('Starter');
   await combo('Subscription').selectOption('TRIAL');
-  await field('Trial ends (UTC, inclusive)').fill('2099-01-01');
+  await field('Trial ends (IST, inclusive)').fill('2099-01-01');
   await combo('Restaurant access').selectOption('suspended');
   page.once('dialog', (d) => d.dismiss());
   await button('Save changes').click();

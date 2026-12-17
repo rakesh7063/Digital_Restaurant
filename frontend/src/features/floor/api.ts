@@ -37,6 +37,7 @@ const order = z.object({
   ),
 });
 const request = z.object({
+  waterPrice: money.optional(),
   id: uuid,
   sessionId: uuid,
   tableName: z.string(),

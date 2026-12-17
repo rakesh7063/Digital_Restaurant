@@ -259,3 +259,17 @@ Reproduced the original HTTPS job 153354013948 failure locally by delaying the r
 PASSED locally. Node 24 npm ci (retry after Windows file lock), Prisma deploy and status on isolated PostgreSQL with 13 migrations, backend build, lint, 16 unit and 55 integration tests. Dockerfile.render built React and Nest together. A disposable container using the Render URL fallback on port 10000 passed readiness, Edge home, owner redirect, login, recovery screen, QR entry, API and asset 404s and Socket.IO handshake checks. Existing VPS and local deployment paths remain separate.
 
 PENDING. No hosted database access or Render deployment performed. Follow docs/RENDER.md. The Free service has no working Gmail SMTP delivery. Verify the hosted URL, migrations, operator bootstrap, mail transport and devices before any restaurant rollout.
+
+## Hosted operator verification
+PASSED. Created the first platform operator, verified the active role and password hash in Supabase, confirmed login and SUPER_ADMIN identity through the deployed HTTPS API and signed out the verification session. No credentials recorded here.
+
+## 2026-12-17 | Dining fixes verified locally
+
+- Owner Settings sets INR per water delivery, default 0 (complimentary). Paid requests snapshot the displayed price. Acknowledgement and cancellation never charge. Delivery creates a served line under a session lock. Duplicate deliveries conflict. The cashier waits for pending paid water before issuing a bill.
+- Guests can apply extras to an existing serving or edit them in the cart. Quote checks prevent stale replacements. Tracking pages display all orders with a visit subtotal. Existing consolidated billing remains server-calculated. The owner address shortcut opens a multiline editor and cashier receipts show the profile address.
+- Migration 20261217090000_water_india sets existing restaurant settings and new defaults to Asia/Kolkata. It leaves stored instants and previously issued bills unchanged. The legacy UI requests local sales days. Platform calendar dates use IST.
+- PASSED locally. Node 24 npm ci, 14 Prisma migrations, no schema drift, builds, lint, type checking, 16 backend unit, 56 PostgreSQL integration and 68 frontend tests. Legacy browser, React Edge and isolated Docker HTTPS release passed. The HTTPS run preceded a final markup-only restaurant name wrapper, verified in the final React browser run. Browser checks covered two orders, onion, water, a 477.50 UPI receipt and 526.50 sales after a second table. Concurrent resolution, cancellation and re-pricing were covered across the suites. Initial ambiguous subtotal and address/name selector failures were corrected. Local demo backup and API refresh completed. Health reported ok.
+- PENDING. No GitHub push or hosted deployment. Render and Supabase remain unchanged. Back up before deploying the migration, then have each owner set the desired price and verify physical devices and printer.
+
+### Four-order visit
+PASSED locally. Guest tracking now has a compact status list and links to individual orders. The Edge test placed four guest orders in one session, refreshed during preparation, verified earlier statuses, delivered water and checked one five-line bill for INR 875.50. It verified the paid state and list after reload, session closure, and INR 924.50 across two tables. Frontend lint, typecheck, unit tests, build and browser suite passed. Hosted deployment remains unchanged.

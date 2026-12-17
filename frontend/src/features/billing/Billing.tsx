@@ -18,7 +18,12 @@ import { stages } from '../floor/api';
 import { Receipt } from './Receipt';
 import { Payment } from './Payment';
 import { billingData, eligible, type Action } from './api';
-type Props = { scope: string[]; restaurant: string; zone: string };
+type Props = {
+  scope: string[];
+  restaurant: string;
+  address?: string;
+  zone: string;
+};
 const path = '/staff/billing';
 export default function Billing(props: Props) {
   const { sessionId } = useParams();
@@ -30,7 +35,13 @@ export default function Billing(props: Props) {
     );
   return <Counter key={sessionId} {...props} id={sessionId} />;
 }
-function Counter({ scope, restaurant, zone, id }: Props & { id?: string }) {
+function Counter({
+  scope,
+  restaurant,
+  address,
+  zone,
+  id,
+}: Props & { id?: string }) {
   const client = useQueryClient();
   const lock = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -84,6 +95,10 @@ function Counter({ scope, restaurant, zone, id }: Props & { id?: string }) {
     );
   if (!query.data) return <Loading />;
   const { sessions, selected, bill } = query.data;
+  const waterPending =
+    selected?.calls.some(
+      (c) => c.kind === 'WATER' && Number(c.waterPrice) > 0,
+    ) ?? false;
   const paid = bill?.status === 'PAID';
   const blocked = busy || !!issue || query.isPaused;
   return (
@@ -133,11 +148,16 @@ function Counter({ scope, restaurant, zone, id }: Props & { id?: string }) {
                       ? 'Paid · Release table'
                       : t.bill
                         ? 'Due ' + inr(t.bill.total)
-                        : eligible(t.orders)
-                          ? 'Ready to bill'
-                          : t.orders.length
-                            ? 'Service in progress'
-                            : 'No active orders'}
+                        : t.calls.some(
+                              (c) =>
+                                c.kind === 'WATER' && Number(c.waterPrice) > 0,
+                            )
+                          ? 'Water delivery pending'
+                          : eligible(t.orders)
+                            ? 'Ready to bill'
+                            : t.orders.length
+                              ? 'Service in progress'
+                              : 'No active orders'}
                   </p>
                 </div>
                 <ChevronRight />
@@ -151,7 +171,12 @@ function Counter({ scope, restaurant, zone, id }: Props & { id?: string }) {
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_21rem]">
           <Card className="min-w-0">
             {bill ? (
-              <Receipt bill={bill} restaurant={restaurant} zone={zone} />
+              <Receipt
+                address={address}
+                bill={bill}
+                restaurant={restaurant}
+                zone={zone}
+              />
             ) : (
               <>
                 <h2 className="text-xl font-bold">{selected?.name}</h2>
@@ -185,13 +210,17 @@ function Counter({ scope, restaurant, zone, id }: Props & { id?: string }) {
               <>
                 <h2 className="text-lg font-bold">Generate bill</h2>
                 <p>
-                  {eligible(selected?.orders ?? [])
-                    ? 'Issuing the bill stops new orders. The server applies configured discounts and tax.'
-                    : 'Serve all orders before billing.'}
+                  {waterPending
+                    ? 'Ask staff to deliver or cancel pending water before billing.'
+                    : eligible(selected?.orders ?? [])
+                      ? 'Issuing the bill stops new orders. The server applies configured discounts and tax.'
+                      : 'Serve all orders before billing.'}
                 </p>
                 <Button
                   className="w-full"
-                  disabled={blocked || !eligible(selected?.orders ?? [])}
+                  disabled={
+                    blocked || waterPending || !eligible(selected?.orders ?? [])
+                  }
                   onClick={() => act('bills', { sessionId: id })}
                 >
                   Generate bill

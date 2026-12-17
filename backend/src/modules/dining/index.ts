@@ -17,6 +17,8 @@ import {
 import { ApiProperty, ApiTags } from '@nestjs/swagger';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import {
+  IsUUID,
+  Matches,
   IsArray,
   ArrayUnique,
   ArrayMaxSize,
@@ -40,6 +42,8 @@ import { CartRepository } from './repository';
 
 export { DiningService };
 class Quantity {
+  @Optional() @IsUUID() replaceLineId?: string;
+  @Optional() @Matches(/^[a-f0-9]{64}$/) quote?: string;
   @Optional() @Name(30) size?: string;
   @Optional()
   @ApiProperty({ type: [String], required: false })
@@ -91,6 +95,8 @@ class CartController {
       input.quantity,
       input.size,
       input.extras,
+      input.replaceLineId,
+      input.quote,
     );
   }
   @Delete('lines/:lineId')

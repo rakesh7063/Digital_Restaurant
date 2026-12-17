@@ -84,6 +84,13 @@ export async function openCashier(browser, base, seed, errors) {
       await expect(page.locator('.receipt-print')).toContainText(
         'Paid by ' + method,
       );
+      if (method === 'UPI') {
+        await expect(page.locator('.receipt-print')).toContainText('Water');
+        await expect(page.locator('.receipt-print')).toContainText(
+          'Garden Pizza / Small / + Onion',
+        );
+        await expect(page.locator('.receipt-print')).toContainText('875.50');
+      }
       await page.emulateMedia({ media: 'screen' });
     },
     async release() {

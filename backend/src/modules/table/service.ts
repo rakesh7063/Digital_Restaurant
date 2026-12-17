@@ -76,6 +76,7 @@ export class TableService {
   async qrContext(code: string, slug?: string) {
     const table = await this.repo.preview(code, slug);
     return {
+      waterPrice: table.restaurant.settings?.waterPrice.toFixed(2) ?? '0.00',
       restaurantId: table.restaurantId,
       restaurantName: table.restaurant.name,
       tableName: table.name,

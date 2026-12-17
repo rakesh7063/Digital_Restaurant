@@ -109,6 +109,19 @@ export class BillingService {
         });
         if (old)
           return { id: old.id, sessionId, value: view(old), replay: true };
+        if (
+          await tx.serviceRequest.count({
+            where: {
+              ...scope,
+              kind: 'WATER',
+              resolvedAt: null,
+              waterPrice: { gt: 0 },
+            },
+          })
+        )
+          throw new ConflictException(
+            'Deliver or cancel requested water first',
+          );
         const orders = await tx.order.findMany({
           where: { ...scope, status: { not: 'REJECTED' } },
           include: { items: true },

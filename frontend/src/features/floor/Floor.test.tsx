@@ -149,3 +149,16 @@ it('reuses the manual order ID on retry and never submits a total', async () => 
     client.clear();
   }
 });
+
+it('offers explicit delivery and cancellation for priced water', async () => {
+  const act = vi.fn();
+  render(
+    <Calls rows={[{ ...data.requests[0], waterPrice: '12.50' }]} act={act} />,
+  );
+  await userEvent.click(
+    screen.getByRole('button', { name: /Delivered - charge.*12.50/ }),
+  );
+  expect(act).toHaveBeenCalledWith('requests/r/resolve');
+  await userEvent.click(screen.getByText('Cancel without charge'));
+  expect(act).toHaveBeenCalledWith('requests/r/cancel-water');
+});

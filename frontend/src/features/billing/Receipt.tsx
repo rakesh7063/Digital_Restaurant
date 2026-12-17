@@ -6,10 +6,12 @@ import './receipt.css';
 export function Receipt({
   bill,
   restaurant,
+  address,
   zone,
 }: {
   bill: Bill;
   restaurant: string;
+  address?: string;
   zone: string;
 }) {
   const paid = bill.status === 'PAID';
@@ -23,6 +25,7 @@ export function Receipt({
         </p>
       )}
       <h2 className="text-xl font-bold">{restaurant}</h2>
+      {address && <p className="whitespace-pre-line text-sm">{address}</p>}
       <p className="text-sm">
         Bill #{bill.number} · {bill.tableName}
         <br />

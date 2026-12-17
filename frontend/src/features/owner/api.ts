@@ -26,7 +26,11 @@ const profile = category.extend({
   logoUrl: str.optional(),
   timeZone: str,
 });
-const rates = z.object({ taxBps: z.number(), discountBps: z.number() });
+const rates = z.object({
+  waterPrice: money.optional(),
+  taxBps: z.number(),
+  discountBps: z.number(),
+});
 export const inventory = async () => {
   const [categories, dishes] = await Promise.all([
     pages('menu/categories', category),

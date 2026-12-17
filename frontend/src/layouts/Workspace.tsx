@@ -20,7 +20,11 @@ const Billing = lazy(() => import('@/features/billing/Billing'));
 const Kitchen = lazy(() => import('@/features/kitchen/Kitchen'));
 const useMenu = create<{ open: boolean }>(() => ({ open: false }));
 const close = () => useMenu.setState({ open: false });
-const restaurant = z.object({ name: z.string(), timeZone: z.string() });
+const restaurant = z.object({
+  name: z.string(),
+  address: z.string().optional(),
+  timeZone: z.string(),
+});
 type Identity = {
   restaurantId: string;
   id: string;
@@ -45,7 +49,7 @@ function Content({ user, area, links }: Props) {
   const { controls, events } = useAlerts(
     scope,
     user.roles,
-    info.data?.timeZone ?? 'UTC',
+    info.data?.timeZone ?? 'Asia/Kolkata',
   );
   const full = area.layout === 'Kitchen';
   const toggle = (
@@ -180,7 +184,17 @@ function Content({ user, area, links }: Props) {
             <>
               <div className="flex items-center gap-2 text-sm font-medium text-muted">
                 <MapPin size={18} />
-                {info.data.name}
+                <span>{info.data.name}</span>
+                {area.layout === 'Owner' &&
+                  user.roles.includes('RESTAURANT_OWNER') &&
+                  area.path !== '/owner/settings' && (
+                    <NavLink
+                      className="font-semibold text-accent underline"
+                      to="/owner/settings"
+                    >
+                      Edit address
+                    </NavLink>
+                  )}
               </div>
               <h1>{area.title}</h1>
               {area.layout === 'Platform' ? (
@@ -195,6 +209,7 @@ function Content({ user, area, links }: Props) {
                 />
               ) : area.path === '/staff/billing' ? (
                 <Billing
+                  address={info.data.address}
                   scope={scope}
                   restaurant={info.data.name}
                   zone={info.data.timeZone}

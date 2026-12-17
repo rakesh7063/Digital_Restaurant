@@ -71,7 +71,13 @@ const fields = {
   trialEnd: true,
   createdAt: true,
 } as const;
-const midnight = () => new Date(new Date().toISOString().slice(0, 10));
+// Trial dates are calendar labels persisted as UTC midnight.
+const midnight = () =>
+  new Date(
+    new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' }).format(
+      new Date(),
+    ),
+  );
 function view(row: Prisma.RestaurantGetPayload<{ select: typeof fields }>) {
   return { ...row, trialEnd: row.trialEnd?.toISOString().slice(0, 10) ?? null };
 }
