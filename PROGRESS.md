@@ -253,3 +253,6 @@ Reproduced the original HTTPS job 153354013948 failure locally by delaying the r
 - PASSED. Restored a rehearsal pg_dump to an isolated PostgreSQL 17 container with 13 migrations, 24 public tables, seven roles and 27 foreign keys. Verified age archive checksum, decryption and byte equality independently. Temporary test stacks stopped with volumes retained.
 - BLOCKED by local-only scope. Remote DNS, trusted TLS, VPS migration, scheduled backup execution and off-host restoration remain unverified.
 - MANUAL VERIFICATION REQUIRED. Actual inbox delivery and all physical checks in docs/DEVICE_ACCEPTANCE.md remain pending before restaurant sign-off.
+
+### 2026-12-19 — Main branch README
+Documented the pilot objective, UI screenshots, 15 modules, architecture, developer setup and service walkthrough. PASSED checks for 26 local link and anchor references, module coverage, npm script names, fresh environment initialization and Compose configuration. Documentation only. Application suites and a full clean startup were not rerun.
