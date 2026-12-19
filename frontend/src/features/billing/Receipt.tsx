@@ -1,3 +1,4 @@
+import { RestaurantBrand } from '@/components/RestaurantBrand';
 import { createPortal } from 'react-dom';
 import { inr } from '@/lib/money';
 import { type Bill } from './api';
@@ -6,11 +7,13 @@ import './receipt.css';
 export function Receipt({
   bill,
   restaurant,
+  logoUrl,
   address,
   zone,
 }: {
   bill: Bill;
   restaurant: string;
+  logoUrl?: string;
   address?: string;
   zone: string;
 }) {
@@ -24,8 +27,9 @@ export function Receipt({
           DEMO RECEIPT
         </p>
       )}
-      <h2 className="text-xl font-bold">{restaurant}</h2>
-      {address && <p className="whitespace-pre-line text-sm">{address}</p>}
+      <RestaurantBrand address={address} logoUrl={logoUrl}>
+        <h2 className="text-xl font-bold">{restaurant}</h2>
+      </RestaurantBrand>
       <p className="text-sm">
         Bill #{bill.number} · {bill.tableName}
         <br />

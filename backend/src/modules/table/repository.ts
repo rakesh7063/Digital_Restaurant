@@ -114,7 +114,12 @@ export class TableRepository {
       select: {
         ...context,
         restaurant: {
-          select: { name: true, settings: { select: { waterPrice: true } } },
+          select: {
+            name: true,
+            address: true,
+            logoUrl: true,
+            settings: { select: { waterPrice: true } },
+          },
         },
         sessions: { where: occupied(), select: { id: true } },
       },

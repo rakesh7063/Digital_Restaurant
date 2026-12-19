@@ -46,6 +46,7 @@ const order = ticket.extend({
   ]),
 });
 const bill = ticket.extend({
+  createdAt: z.string().optional(),
   subtotal: money.optional(),
   discount: money.optional(),
   tax: money.optional(),
@@ -53,6 +54,8 @@ const bill = ticket.extend({
   payment: z.object({ method: z.enum(['CASH', 'UPI', 'CARD']) }).nullable(),
 });
 const menu = z.object({
+  address: z.string().optional(),
+  logoUrl: z.string().optional(),
   waterPrice: money.optional(),
   restaurantName: z.string(),
   tableName: z.string(),

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
 import { verifyOwner } from './owner.mjs';
@@ -99,6 +100,19 @@ export async function verifyDining(browser, base, seed, foreign, db) {
     connectionType: 'cellular4g',
   });
   const start = Date.now();
+  await db.restaurant.update({
+    where: { id: seed.restaurantId },
+    data: {
+      address: '17 Demo Street',
+      logoUrl: 'https://brand.invalid/logo.png',
+    },
+  });
+  await page.route('https://brand.invalid/logo.png', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><circle cx="12" cy="12" r="10"/></svg>',
+    }),
+  );
   await page.goto(scan);
   await button('Start dining').waitFor();
   console.log(
@@ -473,6 +487,18 @@ export async function verifyDining(browser, base, seed, foreign, db) {
   expect(bills[0].total).toBe('875.50');
   await cashier.pay('UPI');
   await expect(page.getByText('Paid by UPI')).toBeVisible();
+  const billDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download bill' }).click();
+  const contents = await readFile(await (await billDownload).path(), 'utf8');
+  expect(contents).toContain('Paid by UPI');
+  expect(contents).toContain('875.50');
+  expect(contents).toContain('Garden 1');
+  expect(contents).toContain('17 Demo Street');
+  expect(contents).toContain('https://brand.invalid/logo.png');
+  await expect(page.locator('header')).toContainText('17 Demo Street');
+  await expect(
+    page.locator('header img[src="https://brand.invalid/logo.png"]'),
+  ).toBeVisible();
   await page.reload();
   await expect(summary.getByRole('link')).toHaveCount(5);
   await expect(page.getByText('Paid by UPI')).toBeVisible();

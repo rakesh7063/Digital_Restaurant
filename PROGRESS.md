@@ -273,3 +273,22 @@ PASSED. Created the first platform operator, verified the active role and passwo
 
 ### Four-order visit
 PASSED locally. Guest tracking now has a compact status list and links to individual orders. The Edge test placed four guest orders in one session, refreshed during preparation, verified earlier statuses, delivered water and checked one five-line bill for INR 875.50. It verified the paid state and list after reload, session closure, and INR 924.50 across two tables. Frontend lint, typecheck, unit tests, build and browser suite passed. Hosted deployment remains unchanged.
+
+## 2026-12-18 — Owner reporting and guest downloads
+
+- PASSED locally. Today, Yesterday and custom restaurant dates, dashboard metrics, trending paid dishes by quantity with average unit price and gross line sales. Owner and manager CSV uses paginated order placement times and includes all statuses. Printable HTML guest bills show payment state.
+- PASSED on Node 24. Backend npm ci, migration deploy to isolated PostgreSQL, both builds, lint and type checks, 16 backend unit, 56 integration and 70 frontend tests. Edge Playwright passed including CSV, paid bill contents, date filtering and responsive layouts. Fixed duplicate download variable during lint.
+- MANUAL VERIFICATION REQUIRED for physical phone downloads and printing. No remote deployment performed. No migration needed.
+
+### Trending dishes table, 2026-12-18
+Rank medals, dish name, quantity sold, unit price and total sales. Only mixed prices show Avg. using paid line sales divided by units. PASSED locally on Node 24, builds, lint, 16 backend unit, 71 frontend tests, 56 integration and Edge workflow. Initial database setup failed before tables existed. Applied 14 migrations and reran integration and browser successfully. Vite logged WebSocket resets during the passing run. No remote deployment.
+
+### 2026-12-18 — Dish options, actual prices and restaurant branding
+Pizza preset limited to pizza names. Trending rows now group by selected dish description and exact paid unit price, replacing averages. Public menu exposes configured logo and address for guest headers and bills. Restaurant staff headers, kitchen and cashier receipts use the restaurant profile. Downloaded HTML references the HTTPS logo.
+PASSED locally on Node 24 with migrated isolated PostgreSQL, both builds and lint, 16 backend unit, 56 integration, 71 frontend tests and Edge workflow including coffee, pizza, size with onion, guest logo and downloaded bill. Vite logged a WebSocket reset during the successful run. MANUAL VERIFICATION REQUIRED for physical printing. No deployment.
+
+### 2026-12-18 — Local reporting API refresh and settings feedback
+Confirmed stale local Docker API lacked unit prices and returned 404 for reports/dishes. Rebuilt only the API and verified healthy. PASSED in local Edge for Dec 16–18 with six prices, HTTP 200 and 10 CSV lines from four orders. Today alone returned no orders by placement time. Added mismatch feedback and separate success toasts after profile and billing saves. PASSED frontend build, lint, 71 unit tests and isolated Edge workflow including both toasts. Vite reported transient socket resets. No remote deployment.
+
+### 2026-12-18 — Paid dish exports
+The placement-only CSV excluded earlier orders paid today. Paid dishes now defaults to payment date with billed prices and both timestamps. All orders placed remains available. PASSED local demo Edge download with two orders, four rows and INR 385 paid today including earlier orders. PASSED builds, lint, 16 backend and 71 frontend unit tests, 56 integration tests including Kolkata date and tenant isolation, and Edge suite covering both modes. Vite logged transient socket resets. Local API rebuilt and healthy. No migration or remote deployment.

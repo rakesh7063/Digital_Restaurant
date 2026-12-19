@@ -178,8 +178,8 @@ function Settings({ scope }: Props) {
     queryKey: [...scope, 'owner-settings'],
     queryFn: settings,
   });
-  const profile = useSave(scope),
-    rates = useSave(scope);
+  const profile = useSave(scope, 'Restaurant profile saved successfully.'),
+    rates = useSave(scope, 'Billing rates saved successfully.');
   if (!q.data || q.error) return <Pending query={q} />;
   const { restaurant: r, billing: b } = q.data;
   return (

@@ -21,6 +21,7 @@ import { billingData, eligible, type Action } from './api';
 type Props = {
   scope: string[];
   restaurant: string;
+  logoUrl?: string;
   address?: string;
   zone: string;
 };
@@ -38,6 +39,7 @@ export default function Billing(props: Props) {
 function Counter({
   scope,
   restaurant,
+  logoUrl,
   address,
   zone,
   id,
@@ -172,6 +174,7 @@ function Counter({
           <Card className="min-w-0">
             {bill ? (
               <Receipt
+                logoUrl={logoUrl}
                 address={address}
                 bill={bill}
                 restaurant={restaurant}

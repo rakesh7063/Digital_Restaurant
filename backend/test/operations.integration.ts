@@ -355,6 +355,22 @@ test('concurrent retries, isolated kitchen workflow, frozen prices and single se
   const report = 'reports/sales?from=' + today + '&to=' + today;
   expect((await as(owner).get(report).expect(200)).body.revenue).toBe('39.45');
   expect((await as(foreign).get(report).expect(200)).body.revenue).toBe('0.00');
+  const dishes = report.replace('sales', 'dishes');
+  const exported = (await as(owner).get(dishes).expect(200)).body;
+  expect(exported.orders[0]).toMatchObject({
+    createdAt: expect.any(String),
+    items: expect.arrayContaining([
+      expect.objectContaining({
+        unitPrice: expect.any(String),
+        lineTotal: expect.any(String),
+      }),
+    ]),
+  });
+  expect((await as(foreign).get(dishes).expect(200)).body.orders).toEqual([]);
+  await as(waiter).get(dishes).expect(403);
+  await as(owner)
+    .get(dishes + '&after=invalid')
+    .expect(400);
   await as(waiter).get(report).expect(403);
   const local = 'reports/sales?local=1&from=2025-12-02&to=2025-12-02';
   await db.restaurantSettings.upsert({
@@ -366,10 +382,29 @@ test('concurrent retries, isolated kitchen workflow, frozen prices and single se
     where: { restaurantId: a, billId: bill.id },
     data: { createdAt: new Date('2025-12-01T19:00:00Z') },
   });
+  const paidRange = local.replace('sales?', 'dishes?paid=1&');
+  const paidExport = (await as(owner).get(paidRange).expect(200)).body;
+  expect(paidExport.orders).toMatchObject([
+    {
+      items: [
+        { quantity: 3, lineTotal: '39.45', paidAt: '2025-12-01T19:00:00.000Z' },
+      ],
+    },
+  ]);
+  expect((await as(foreign).get(paidRange).expect(200)).body.orders).toEqual(
+    [],
+  );
+  expect(
+    (
+      await as(owner)
+        .get(paidRange.replaceAll('2025-12-02', '2025-12-01'))
+        .expect(200)
+    ).body.orders,
+  ).toEqual([]);
   expect((await as(owner).get(local).expect(200)).body).toMatchObject({
     daily: [{ day: '2025-12-02', amount: '39.45' }],
     averageBill: '39.45',
-    top: [{ quantity: 3 }],
+    top: [{ quantity: 3, unitPrice: '13.15', priceVaries: false }],
   });
   expect((await as(foreign).get(local).expect(200)).body.daily).toEqual([]);
   await db.restaurantSettings.update({

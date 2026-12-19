@@ -9,7 +9,7 @@ import {
 import { ApiBearerAuth, ApiTags, ApiProperty } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
 import { Optional } from '../../common/input';
-import { IsDateString, Matches } from 'class-validator';
+import { IsDateString, Matches, IsUUID } from 'class-validator';
 import { DatabaseModule, Database } from '../../database/database.module';
 import { Roles, CurrentTenant } from '../auth';
 class Range {
@@ -23,10 +23,14 @@ class Range {
   @IsDateString({ strict: true })
   to!: string;
 }
+class DishRange extends Range {
+  @Optional() @Matches(/^1$/) paid?: string;
+  @Optional() @IsUUID() after?: string;
+}
 @Injectable()
 class Reports {
   constructor(private db: Database) {}
-  async sales(restaurantId: string, { from, to, local }: Range) {
+  private async bounds(restaurantId: string, { from, to, local }: Range) {
     let gte = new Date(from),
       lt = new Date(Date.parse(to) + 86400000);
     if (lt <= gte || lt.getTime() - gte.getTime() > 366 * 86400000)
@@ -46,6 +50,92 @@ class Reports {
       gte = bounds.start;
       lt = bounds.end;
     }
+
+    return { gte, lt, zone };
+  }
+
+  async dishes(restaurantId: string, range: DishRange) {
+    const { gte, lt, zone } = await this.bounds(restaurantId, range);
+    const period = { restaurantId, createdAt: { gte, lt } };
+    const itemFilter: Prisma.OrderItemWhereInput = range.paid
+      ? {
+          restaurantId,
+          billLine: {
+            is: {
+              restaurantId,
+              bill: { restaurantId, payment: { is: period } },
+            },
+          },
+        }
+      : { restaurantId };
+    const rows = await this.db.order.findMany({
+      where: range.paid
+        ? { restaurantId, items: { some: itemFilter } }
+        : period,
+      ...(range.after
+        ? {
+            cursor: { restaurantId_id: { restaurantId, id: range.after } },
+            skip: 1,
+          }
+        : {}),
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 251,
+      select: {
+        id: true,
+        createdAt: true,
+        number: true,
+        tableName: true,
+        status: true,
+        items: {
+          where: itemFilter,
+          orderBy: { id: 'asc' },
+          select: {
+            name: true,
+            quantity: true,
+            unitPrice: true,
+            lineTotal: true,
+            billLine: {
+              select: {
+                name: true,
+                quantity: true,
+                unitPrice: true,
+                lineTotal: true,
+                bill: {
+                  select: { payment: { select: { createdAt: true } } },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    return {
+      zone,
+      next: rows.length > 250 ? rows[249].id : null,
+      orders: rows
+        .slice(0, 250)
+        .map(({ createdAt, number, tableName, status, items }) => ({
+          createdAt,
+          number,
+          tableName,
+          status,
+          items: items.map((i) => {
+            const line = range.paid && i.billLine ? i.billLine : i;
+            return {
+              name: line.name,
+              quantity: line.quantity,
+              unitPrice: line.unitPrice.toFixed(2),
+              lineTotal: line.lineTotal.toFixed(2),
+              paidAt: i.billLine?.bill.payment?.createdAt,
+            };
+          }),
+        })),
+    };
+  }
+
+  async sales(restaurantId: string, range: Range) {
+    const { gte, lt, zone } = await this.bounds(restaurantId, range);
+    const { from, to } = range;
     const scope = { restaurantId, createdAt: { gte, lt } };
     const [payments, methods, orders, open, top, daily, history] =
       await this.db.$transaction(
@@ -74,10 +164,14 @@ class Reports {
             _count: true,
           }),
           this.db.billItem.groupBy({
-            by: ['name'],
+            by: ['name', 'unitPrice'],
             where: { restaurantId, bill: { payment: { is: scope } } },
             _sum: { quantity: true, lineTotal: true },
-            orderBy: { _sum: { quantity: 'desc' } },
+            orderBy: [
+              { _sum: { quantity: 'desc' } },
+              { name: 'asc' },
+              { unitPrice: 'asc' },
+            ],
             take: 10,
           }),
           this.db.$queryRaw<
@@ -120,6 +214,8 @@ class Reports {
       top: top.map((t) => ({
         name: t.name,
         quantity: t._sum?.quantity,
+        priceVaries: false,
+        unitPrice: t.unitPrice.toFixed(2),
         revenue: t._sum?.lineTotal?.toFixed(2),
       })),
     };
@@ -147,6 +243,12 @@ class Reporting {
   constructor(private reports: Reports) {}
   @Get('sales') sales(@CurrentTenant() tenant: string, @Query() query: Range) {
     return this.reports.sales(tenant, query);
+  }
+  @Get('dishes') dishes(
+    @CurrentTenant() tenant: string,
+    @Query() query: DishRange,
+  ) {
+    return this.reports.dishes(tenant, query);
   }
   @Get('audit') audit(@CurrentTenant() tenant: string) {
     return this.reports.audit(tenant);

@@ -1,3 +1,4 @@
+import { RestaurantBrand } from '@/components/RestaurantBrand';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -49,12 +50,16 @@ function Fullscreen() {
 type Props = {
   scope: string[];
   restaurant: string;
+  logoUrl?: string;
+  address?: string;
   zone: string;
   navigation: ReactNode;
 };
 export default function Kitchen({
   scope: [tenant, user],
   restaurant,
+  logoUrl,
+  address,
   zone,
   navigation,
 }: Props) {
@@ -122,7 +127,9 @@ export default function Kitchen({
               <h1 className="text-2xl text-white md:text-3xl">
                 Kitchen display
               </h1>
-              <p className="truncate font-medium text-teal-100">{restaurant}</p>
+              <RestaurantBrand logoUrl={logoUrl} address={address}>
+                <p className="font-medium text-teal-100">{restaurant}</p>
+              </RestaurantBrand>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-3">

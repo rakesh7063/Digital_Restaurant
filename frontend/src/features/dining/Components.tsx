@@ -1,4 +1,7 @@
+import { RestaurantBrand } from '@/components/RestaurantBrand';
 import { DishArt, StageArt } from './Art';
+import { download } from '@/lib/download';
+import { billDocument } from './billDocument';
 import type { Selection } from './api';
 import { Dietary } from '@/components/Dietary';
 import { useState } from 'react';
@@ -587,11 +590,41 @@ export function Tracking({ order }: { order: Order }) {
     </Card>
   );
 }
-export function Receipt({ bill }: { bill: Bill }) {
+export function Receipt({
+  bill,
+  restaurant,
+  address,
+  logoUrl,
+  table,
+}: {
+  bill: Bill;
+  restaurant: string;
+  address?: string;
+  logoUrl?: string;
+  table: string;
+}) {
   return (
     <Card className="space-y-4">
+      <RestaurantBrand address={address} logoUrl={logoUrl}>
+        <strong>{restaurant}</strong>
+      </RestaurantBrand>
       <h2 className="text-xl font-bold">Bill #{bill.number}</h2>
       <Lines data={bill} />
+      <Button
+        type="button"
+        onClick={() =>
+          download(
+            'bill-' + bill.number + '.html',
+            billDocument(bill, restaurant, table, address, logoUrl),
+            'text/html;charset=utf-8',
+          )
+        }
+      >
+        Download bill
+      </Button>
+      <p className="text-sm text-muted">
+        Open the saved bill in your browser to print or save as PDF.
+      </p>
       <p role="status" className="font-semibold text-accent">
         {bill.payment ? 'Paid by ' + bill.payment.method : 'Pay at the counter'}
       </p>

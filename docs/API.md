@@ -74,7 +74,7 @@ The session creation response contains token, tokenType, sessionId, restaurantId
 
 | Method | Path under /api/v1 | Request |
 |---|---|---|
-| POST | /dining/menu | Public JSON body containing the current QR code field, as for preview |
+| POST | /dining/menu | Public JSON body containing the current QR code field, as for preview. Returns optional public restaurant address and logoUrl. |
 | GET | /dining/cart | Dining bearer |
 | PUT | /dining/cart/items/{id} | Dining bearer and JSON body such as `{"quantity":2}` |
 | DELETE | /dining/cart/items/{id} | Dining bearer |
@@ -110,7 +110,8 @@ All endpoints below use /api/v1. Operational staff actions also allow owners and
 | GET /dining/bills | Dining | Current session bill and payment status |
 | POST /payments | Cashier | Record billId, method CASH, CARD or UPI and amount as a two-place decimal string. Optional reference up to 64 characters |
 | GET /payments | Cashier | Paginated payment history |
-| GET /reports/sales | Owner, manager | Inclusive from and to dates in YYYY-MM-DD, up to 366 days. UTC by default, local=1 uses the restaurant time zone |
+| GET /reports/dishes | Owner, manager | Same date bounds and local flag as sales. Returns zone, orders by placement time newest first with status and item prices, and next. Pass next as after until null. Up to 250 orders per page. Default filters by placement date including rejected orders. With paid=1, filter by payment date and return only paid bill lines at their billed prices. Each paid line includes paidAt. The dashboard defaults to paid=1. |
+| GET /reports/sales | Owner, manager | Inclusive from and to dates in YYYY-MM-DD, up to 366 days. UTC by default, local=1 uses the restaurant time zone. Top dishes group paid bill items by their recorded name (including selected size and extras) and exact unitPrice. Each row has priceVaries=false. |
 | GET /reports/audit | Owner, manager | Latest 100 tenant activity records |
 | POST /auth/forgot-password | Public, rate limited | Email. Returns 202 for known and unknown addresses, 503 if password email is disabled |
 | POST /auth/reset-password | Public, rate limited | Single-use token and new password (12-256 characters). Returns 204 and revokes existing sessions |

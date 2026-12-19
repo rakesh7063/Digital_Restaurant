@@ -1,3 +1,4 @@
+import { RestaurantBrand } from '@/components/RestaurantBrand';
 import { useEffect, useRef, useState } from 'react';
 import {
   Link,
@@ -263,7 +264,12 @@ function Workspace({ visit }: { visit: Visit }) {
               {restaurant.tableName}
             </span>
           </div>
-          <h1 className="text-white">{restaurant.restaurantName}</h1>
+          <RestaurantBrand
+            address={restaurant.address}
+            logoUrl={restaurant.logoUrl}
+          >
+            <h1 className="text-white">{restaurant.restaurantName}</h1>
+          </RestaurantBrand>
           <p className="text-sm text-teal-100">
             {active && (
               <span
@@ -314,7 +320,15 @@ function Workspace({ visit }: { visit: Visit }) {
             )}
           </div>
         )}
-        {bill && <Receipt bill={bill} />}
+        {bill && (
+          <Receipt
+            bill={bill}
+            address={restaurant.address}
+            logoUrl={restaurant.logoUrl}
+            restaurant={restaurant.restaurantName}
+            table={restaurant.tableName}
+          />
+        )}
         {active && data && bill?.status !== 'PAID' && (
           <div className="flex flex-wrap gap-2">
             {Object.entries({
