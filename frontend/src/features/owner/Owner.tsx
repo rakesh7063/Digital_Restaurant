@@ -178,8 +178,8 @@ function Settings({ scope }: Props) {
     queryKey: [...scope, 'owner-settings'],
     queryFn: settings,
   });
-  const profile = useSave(scope),
-    rates = useSave(scope);
+  const profile = useSave(scope, 'Restaurant profile saved successfully.'),
+    rates = useSave(scope, 'Billing rates saved successfully.');
   if (!q.data || q.error) return <Pending query={q} />;
   const { restaurant: r, billing: b } = q.data;
   return (
@@ -214,13 +214,21 @@ function Settings({ scope }: Props) {
             defaultValue={r.name}
             maxLength={150}
           />
-          <Field
-            name="address"
-            label="Address"
-            maxLength={300}
-            required={false}
-            defaultValue={r.address}
-          />
+          <div className="space-y-2">
+            <label htmlFor="restaurant-address">Address</label>
+            <textarea
+              id="restaurant-address"
+              name="address"
+              maxLength={300}
+              rows={3}
+              className="block w-full rounded-xl border border-border p-3"
+              placeholder="Street, locality, city and PIN code"
+              defaultValue={r.address}
+            />
+          </div>
+          <p className="text-sm text-muted">
+            Shown on cashier receipts. Edit and save your profile to update it.
+          </p>
           <Field
             name="logoUrl"
             label="Logo URL"
@@ -234,7 +242,13 @@ function Settings({ scope }: Props) {
             defaultValue={r.timeZone}
           />
           <datalist id="zones">
-            {['UTC', ...Intl.supportedValuesOf('timeZone')].map((z) => (
+            {Array.from(
+              new Set([
+                'Asia/Kolkata',
+                'UTC',
+                ...Intl.supportedValuesOf('timeZone'),
+              ]),
+            ).map((z) => (
               <option key={z} value={z} />
             ))}
           </datalist>
@@ -253,11 +267,25 @@ function Settings({ scope }: Props) {
           label="Save rates"
           submit={(f) =>
             rates.save('restaurant/billing', {
+              waterPrice: Number(value(f, 'waterPrice')).toFixed(2),
               taxBps: Math.round(Number(value(f, 'tax')) * 100),
               discountBps: Math.round(Number(value(f, 'discount')) * 100),
             })
           }
         >
+          <Field
+            name="waterPrice"
+            label="Water per request (INR)"
+            type="number"
+            min={0}
+            max="99999999.99"
+            step="0.01"
+            defaultValue={b.waterPrice ?? '0.00'}
+          />
+          <p className="text-sm text-muted">
+            Use 0 for complimentary water. The price is locked when the guest
+            requests water and charged once when delivered.
+          </p>
           <Field
             name="tax"
             type="number"

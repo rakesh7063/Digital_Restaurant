@@ -75,6 +75,8 @@ export class DiningService {
     quantity: number,
     size?: string,
     extras?: string[],
+    replaceLineId?: string,
+    quote?: string,
   ) {
     return this.tables.withSession(session, async (tx) => {
       if (
@@ -96,7 +98,24 @@ export class DiningService {
       const variant = variantKey(dish, size, extras);
       if (!priceChoice(dish, variant).valid)
         throw new ConflictException('Review the available options');
-      await this.cart.set(tx, session, id, quantity, variant);
+      if (replaceLineId) {
+        const current = await this.read(tx, session);
+        const source = current.items.find(
+          (i) => i.lineId === replaceLineId && i.menuItemId === id,
+        );
+        if (!source || source.quantity !== quantity || current.quote !== quote)
+          throw new ConflictException('Cart changed');
+        const destination = current.items.find(
+          (i) =>
+            i.lineId !== replaceLineId &&
+            i.menuItemId === id &&
+            i.variant === variant,
+        );
+        const combined = quantity + (destination?.quantity ?? 0);
+        if (combined > 99) throw new ConflictException('Too many items');
+        await this.cart.remove(tx, session, undefined, replaceLineId);
+        await this.cart.set(tx, session, id, combined, variant);
+      } else await this.cart.set(tx, session, id, quantity, variant);
       return this.read(tx, session);
     });
   }

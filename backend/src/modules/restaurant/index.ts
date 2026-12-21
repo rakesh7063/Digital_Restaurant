@@ -22,10 +22,14 @@ import {
   Max,
 } from 'class-validator';
 import { DatabaseModule, Database } from '../../database/database.module';
-import { Name, requireChanges } from '../../common/input';
+import { Name, Optional, requireChanges } from '../../common/input';
 import { Roles, CurrentTenant, PlatformSafe } from '../auth';
 
 class BillingRates {
+  @Optional()
+  @ApiProperty({ required: false })
+  @Matches(/^\d{1,8}(?:\.\d{1,2})?$/)
+  waterPrice?: string;
   @ApiProperty() @IsInt() @Min(0) @Max(10000) taxBps!: number;
   @ApiProperty() @IsInt() @Min(0) @Max(10000) discountBps!: number;
 }
@@ -52,21 +56,22 @@ const select = {
 class RestaurantRepository {
   constructor(private db: Database) {}
   async rates(restaurantId: string, values?: BillingRates) {
-    const select = { taxBps: true, discountBps: true };
-    if (!values)
-      return (
-        (await this.db.restaurantSettings.findUnique({
-          where: { restaurantId },
-          select,
-        })) ?? { taxBps: 0, discountBps: 0 }
-      );
-    const { taxBps, discountBps } = values;
-    return this.db.restaurantSettings.upsert({
+    const select = { waterPrice: true, taxBps: true, discountBps: true };
+    if (!values) {
+      const saved = (await this.db.restaurantSettings.findUnique({
+        where: { restaurantId },
+        select,
+      })) ?? { waterPrice: 0, taxBps: 0, discountBps: 0 };
+      return { ...saved, waterPrice: saved.waterPrice.toFixed(2) };
+    }
+    const { taxBps, discountBps, waterPrice } = values;
+    const saved = await this.db.restaurantSettings.upsert({
       where: { restaurantId },
-      create: { restaurantId, taxBps, discountBps },
-      update: { taxBps, discountBps },
+      create: { restaurantId, waterPrice, taxBps, discountBps },
+      update: { waterPrice, taxBps, discountBps },
       select,
     });
+    return { ...saved, waterPrice: saved.waterPrice.toFixed(2) };
   }
   get(id: string) {
     return this.db.restaurant.findUniqueOrThrow({ where: { id }, select });
@@ -105,7 +110,7 @@ class RestaurantService {
       name: row.name,
       ...(row.address ? { address: row.address } : {}),
       ...(row.logoUrl ? { logoUrl: row.logoUrl } : {}),
-      timeZone: row.settings?.timeZone ?? 'UTC',
+      timeZone: row.settings?.timeZone ?? 'Asia/Kolkata',
     };
   }
   async get(id: string) {

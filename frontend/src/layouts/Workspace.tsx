@@ -1,9 +1,10 @@
+import { RestaurantBrand } from '@/components/RestaurantBrand';
 import { StaffChannel } from '@/lib/useStaffUpdates';
 import { useAlerts } from '@/features/notifications/Alerts';
 import { lazy } from 'react';
 import { Floor } from '@/features/floor/Floor';
 import { NavLink } from 'react-router-dom';
-import { Menu, MapPin, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import { create } from 'zustand';
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
@@ -20,7 +21,12 @@ const Billing = lazy(() => import('@/features/billing/Billing'));
 const Kitchen = lazy(() => import('@/features/kitchen/Kitchen'));
 const useMenu = create<{ open: boolean }>(() => ({ open: false }));
 const close = () => useMenu.setState({ open: false });
-const restaurant = z.object({ name: z.string(), timeZone: z.string() });
+const restaurant = z.object({
+  name: z.string(),
+  address: z.string().optional(),
+  logoUrl: z.string().optional(),
+  timeZone: z.string(),
+});
 type Identity = {
   restaurantId: string;
   id: string;
@@ -45,7 +51,7 @@ function Content({ user, area, links }: Props) {
   const { controls, events } = useAlerts(
     scope,
     user.roles,
-    info.data?.timeZone ?? 'UTC',
+    info.data?.timeZone ?? 'Asia/Kolkata',
   );
   const full = area.layout === 'Kitchen';
   const toggle = (
@@ -108,6 +114,8 @@ function Content({ user, area, links }: Props) {
     if (!info.data) return <Loading />;
     return (
       <Kitchen
+        address={info.data.address}
+        logoUrl={info.data.logoUrl}
         scope={scope}
         restaurant={info.data.name}
         zone={info.data.timeZone}
@@ -162,6 +170,24 @@ function Content({ user, area, links }: Props) {
       </aside>
       <main className="min-w-0">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-white p-4 sm:px-8">
+          {info.data && area.layout !== 'Platform' && (
+            <RestaurantBrand
+              address={info.data.address}
+              logoUrl={info.data.logoUrl}
+            >
+              <strong>{info.data.name}</strong>
+              {area.layout === 'Owner' &&
+                user.roles.includes('RESTAURANT_OWNER') &&
+                area.path !== '/owner/settings' && (
+                  <NavLink
+                    className="ml-2 text-xs font-semibold text-accent underline"
+                    to="/owner/settings"
+                  >
+                    Edit address
+                  </NavLink>
+                )}
+            </RestaurantBrand>
+          )}
           <div className="min-w-0">
             <p className="font-semibold">{area.layout} workspace</p>
             <p className="truncate text-sm text-muted">{user.email}</p>
@@ -178,10 +204,6 @@ function Content({ user, area, links }: Props) {
             <Loading />
           ) : (
             <>
-              <div className="flex items-center gap-2 text-sm font-medium text-muted">
-                <MapPin size={18} />
-                {info.data.name}
-              </div>
               <h1>{area.title}</h1>
               {area.layout === 'Platform' ? (
                 <Platform scope={scope} />
@@ -195,6 +217,8 @@ function Content({ user, area, links }: Props) {
                 />
               ) : area.path === '/staff/billing' ? (
                 <Billing
+                  logoUrl={info.data.logoUrl}
+                  address={info.data.address}
                   scope={scope}
                   restaurant={info.data.name}
                   zone={info.data.timeZone}

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 export async function verifyOwner(browser, base, credentials, errors) {
@@ -21,9 +22,9 @@ export async function verifyOwner(browser, base, credentials, errors) {
   await expect(p.getByText('Recorded sales')).toBeVisible({ timeout: 12000 });
   const main = p.locator('main');
   for (const label of [
-    '₹300.00',
-    '₹150.00',
-    '₹251.00',
+    '₹924.50',
+    '₹462.25',
+    '₹875.50',
     '₹49.00',
     'Masala Dosa',
     'Filter Coffee',
@@ -55,15 +56,56 @@ export async function verifyOwner(browser, base, credentials, errors) {
   }
   await fits('dashboard');
   await link('Sales reports');
-  await expect(p.getByRole('table')).toContainText('Garden 1');
+  await expect(p.getByRole('table', { name: 'Order history' })).toContainText(
+    'Garden 1',
+  );
+  const trending = p.getByRole('table', { name: 'Trending dishes' });
+  await expect(trending.getByRole('columnheader')).toHaveText([
+    'Rank',
+    'Dish name',
+    'Quantity sold',
+    'Unit price',
+    'Total sales',
+  ]);
+  await expect(trending).toContainText('🥇');
+  await expect(
+    trending
+      .getByRole('row')
+      .filter({ hasText: 'Filter Coffee' })
+      .locator('td')
+      .nth(2),
+  ).toContainText('₹');
   await fits('reports');
+  await expect(main).toContainText('Trending dishes');
+  const csvDownload = p.waitForEvent('download');
+  await btn('Download dish CSV').click();
+  const csv = await readFile(await (await csvDownload).path(), 'utf8');
+  expect(csv).toContain('Placed at,Time zone');
+  expect(csv).toContain('Garden 1');
+  expect(csv).toContain('Paid at');
+  expect((await csvDownload).suggestedFilename()).toMatch(/^paid-dishes-/);
+  await p.getByLabel('CSV date basis').selectOption('placed');
+  const placed = p.waitForEvent('download');
+  await btn('Download dish CSV').click();
+  expect((await placed).suggestedFilename()).toMatch(/^dish-orders-/);
+  expect(csv).toMatch(/\d{2}:\d{2}:\d{2}/);
+  await btn('Yesterday').click();
+  await expect(main).toContainText('No recorded sales for these dates.');
+  await btn('Today').click();
+  await expect(main).toContainText('₹924.50');
   await field('From').fill('2020-01-01');
   await field('To').fill('2020-01-02');
   await btn('Apply dates').click();
   await expect(p.getByText('No recorded sales for these dates.')).toBeVisible();
   await btn('Today').click();
-  await expect(main).toContainText('₹300.00');
+  await expect(main).toContainText('₹924.50');
+  await expect(trending).toContainText('Garden Pizza / Small / + Onion');
+  await expect(trending).not.toContainText('Avg.');
   await link('Menu');
+  await btn('Edit Filter Coffee').click();
+  await expect(field('Dish name')).toHaveValue('Filter Coffee');
+  await expect(btn('Use pizza options')).toHaveCount(0);
+  await btn('Cancel').click();
   await btn('Add category').click();
   await field('Category name').fill('Specials');
   await save();
@@ -139,20 +181,26 @@ export async function verifyOwner(browser, base, credentials, errors) {
   const updated = btn('Edit Evening shift').locator('..');
   await expect(updated).toContainText('Kitchen staff');
   await expect(updated).toContainText('Inactive');
-  await link('Settings');
-  await field('Address').fill('Garden Road');
+  await link('Edit address');
+  await expect(field('Time zone')).toHaveValue('Asia/Kolkata');
+  await field('Address').fill('Garden Road\nKolkata 700001');
   await field('Restaurant name').fill('Garden Cafe');
   await field('Time zone').fill('UTC');
   await btn('Save profile').click();
-  await expect(p.getByText('Changes saved')).toBeVisible();
+  await expect(
+    p.getByText('Restaurant profile saved successfully.'),
+  ).toBeVisible();
+  await field('Water per request (INR)').fill('18.25');
   await field('Tax (%)').fill('5.25');
   await field('Discount (%)').fill('2');
   await btn('Save rates').click();
-  await expect(p.getByText('Changes saved')).toHaveCount(2);
+  await expect(p.getByText('Billing rates saved successfully.')).toBeVisible();
   await p.reload();
+  await expect(field('Water per request (INR)')).toHaveValue('18.25');
   await expect(field('Tax (%)')).toHaveValue('5.25');
   await expect(field('Discount (%)')).toHaveValue('2');
-  await expect(field('Address')).toHaveValue('Garden Road');
+  await expect(p.locator('main header')).toContainText('Garden Road');
+  await expect(field('Address')).toHaveValue('Garden Road\nKolkata 700001');
   await expect(field('Restaurant name')).toHaveValue('Garden Cafe');
   await expect(field('Time zone')).toHaveValue('UTC');
   await p.close();

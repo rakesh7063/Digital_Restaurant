@@ -178,8 +178,18 @@ export function Calls({ rows, act }: { rows: Service[]; act: Action }) {
                 </Button>
               )}
               <Button onClick={() => act('requests/' + row.id + '/resolve')}>
-                Resolve
+                {row.kind === 'WATER' && Number(row.waterPrice) > 0
+                  ? 'Delivered - charge ' + inr(row.waterPrice!)
+                  : 'Resolve'}
               </Button>
+              {row.kind === 'WATER' && Number(row.waterPrice) > 0 && (
+                <Button
+                  variant="outline"
+                  onClick={() => act('requests/' + row.id + '/cancel-water')}
+                >
+                  Cancel without charge
+                </Button>
+              )}
             </div>
           </Card>
         );

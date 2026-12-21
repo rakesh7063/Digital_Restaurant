@@ -1,3 +1,4 @@
+import { inr } from '@/lib/money';
 import { z } from 'zod';
 import { staff } from '@/lib/api';
 import { pages, table } from '../floor/api';
@@ -26,7 +27,11 @@ const profile = category.extend({
   logoUrl: str.optional(),
   timeZone: str,
 });
-const rates = z.object({ taxBps: z.number(), discountBps: z.number() });
+const rates = z.object({
+  waterPrice: money.optional(),
+  taxBps: z.number(),
+  discountBps: z.number(),
+});
 export const inventory = async () => {
   const [categories, dishes] = await Promise.all([
     pages('menu/categories', category),
@@ -52,7 +57,15 @@ const sales = z.object({
   orders: z.object({ status: str, count: z.number() }).array(),
   daily: z.object({ day: str, amount: money }).array(),
   methods: z.object({ method: str, count: z.number(), amount: money }).array(),
-  top: z.object({ name: str, revenue: money, quantity: z.number() }).array(),
+  top: z
+    .object({
+      name: str,
+      revenue: money,
+      quantity: z.number(),
+      unitPrice: money.optional(),
+      priceVaries: z.boolean().optional(),
+    })
+    .array(),
   history: z
     .object({
       number: str,
@@ -115,4 +128,8 @@ export function series(
       return { day, amount, value: Number(amount) };
     },
   );
+}
+
+export function dishPrice(d: z.infer<typeof sales>['top'][number]) {
+  return d.unitPrice && !d.priceVaries ? inr(d.unitPrice) : '—';
 }

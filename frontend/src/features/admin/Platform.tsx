@@ -27,10 +27,10 @@ import {
 type Props = { scope: string[] };
 const stamp = (iso: string) =>
   new Date(iso).toLocaleString('en-GB', {
-    timeZone: 'UTC',
+    timeZone: 'Asia/Kolkata',
     dateStyle: 'medium',
     timeStyle: 'short',
-  }) + ' UTC';
+  }) + ' IST';
 function Logo({ url }: { url?: string | null }) {
   const [failed, setFailed] = useState('');
   return url && url !== failed && /^https:\/\//i.test(url) ? (
@@ -125,7 +125,7 @@ function Edit({
       </label>
       {sub === 'TRIAL' && (
         <Field
-          label="Trial ends (UTC, inclusive)"
+          label="Trial ends (IST, inclusive)"
           name="trialEnd"
           type="date"
           max="9999-12-31"
@@ -351,7 +351,7 @@ export default function Platform({ scope }: Props) {
     <section className="space-y-5">
       <div className="flex flex-wrap justify-between gap-3">
         <p className="self-center text-sm text-muted">
-          Platform overview · {stats.asOf} UTC
+          Platform overview · {stats.asOf} IST
         </p>
         <div className="flex flex-wrap gap-2">
           <Button

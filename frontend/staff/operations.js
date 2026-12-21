@@ -250,17 +250,19 @@ export async function counter() {
     ),
   ];
 }
-const today = new Date().toISOString().slice(0, 10);
-let range = { from: today, to: today };
+let range;
 export async function reports() {
+  const zone = state.restaurant?.timeZone || 'Asia/Kolkata';
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: zone }).format(new Date());
+  range ??= { from: today, to: today };
   const [data, audit] = await Promise.all([
-    api('reports/sales?' + new URLSearchParams(range)),
+    api('reports/sales?local=1&' + new URLSearchParams(range)),
     api('reports/audit'),
   ]);
   return [
     box(
       'bar',
-      hint(range.from + ' – ' + range.to + ' · UTC'),
+      hint(range.from + ' – ' + range.to + ' · ' + zone),
       btn('Change dates', () =>
         modal(
           'Reporting period',

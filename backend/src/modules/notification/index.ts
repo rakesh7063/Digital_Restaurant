@@ -1,3 +1,5 @@
+import { randomBytes, createHash } from 'node:crypto';
+import { Optional } from '../../common/input';
 import {
   Body,
   Controller,
@@ -13,7 +15,7 @@ import {
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ApiBearerAuth, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { Prisma, RequestKind } from '@prisma/client';
-import { IsEnum } from 'class-validator';
+import { IsEnum, Matches } from 'class-validator';
 import { Database, DatabaseModule } from '../../database/database.module';
 import { CurrentUser, CurrentTenant, Roles, Principal } from '../auth';
 import {
@@ -63,6 +65,7 @@ export class Operations {
   }
 }
 class RequestInput {
+  @Optional() @Matches(/^\d{1,8}\.\d{2}$/) expectedPrice?: string;
   @ApiProperty({ enum: RequestKind }) @IsEnum(RequestKind) kind!: RequestKind;
 }
 @Injectable()
@@ -72,7 +75,7 @@ class ServiceDesk {
     private tables: TableService,
     private ops: Operations,
   ) {}
-  create(s: DiningContext, kind: RequestKind) {
+  create(s: DiningContext, kind: RequestKind, expectedPrice?: string) {
     const { restaurantId, sessionId } = s;
     return this.ops.change(
       restaurantId,
@@ -84,10 +87,21 @@ class ServiceDesk {
           where: { restaurantId_sessionId: { restaurantId, sessionId } },
           select: { paidAt: true },
         });
-        if (bill && (bill.paidAt || kind === 'BILL'))
+        if (bill && (bill.paidAt || kind !== 'WAITER'))
           throw new ConflictException('Bill already issued');
+        const waterPrice =
+          kind === 'WATER'
+            ? ((
+                await tx.restaurantSettings.findUnique({
+                  where: { restaurantId },
+                  select: { waterPrice: true },
+                })
+              )?.waterPrice ?? new Prisma.Decimal(0))
+            : new Prisma.Decimal(0);
+        if (kind === 'WATER' && !waterPrice.equals(expectedPrice ?? '0'))
+          throw new ConflictException('Water price changed');
         const row = await tx.serviceRequest.create({
-          data: { restaurantId, sessionId, kind },
+          data: { restaurantId, sessionId, kind, waterPrice },
         });
         return { id: row.id, sessionId, value: { id: row.id, kind } };
       },
@@ -109,6 +123,7 @@ class ServiceDesk {
         id: true,
         sessionId: true,
         kind: true,
+        waterPrice: true,
         acknowledgedAt: true,
         createdAt: true,
         session: { select: { table: { select: { name: true } } } },
@@ -116,6 +131,7 @@ class ServiceDesk {
     });
     return rows.map(({ session, ...row }) => ({
       ...row,
+      waterPrice: row.waterPrice.toFixed(2),
       tableName: session.table.name,
     }));
   }
@@ -140,21 +156,66 @@ class ServiceDesk {
       },
     );
   }
-  resolve(actor: Principal, id: string) {
+  resolve(actor: Principal, id: string, cancel = false) {
     const { restaurantId } = actor;
     return this.ops.change(
       restaurantId,
       actor.id,
-      'REQUEST_RESOLVED',
+      cancel ? 'WATER_CANCELLED' : 'REQUEST_RESOLVED',
       async (tx) => {
         const row = await tx.serviceRequest.findUniqueOrThrow({
           where: { restaurantId_id: { restaurantId, id } },
         });
+        if (cancel && row.kind !== 'WATER')
+          throw new ConflictException('Only water can be cancelled');
+        const sessionId = row.sessionId;
+        await this.tables.lock(tx, restaurantId, sessionId);
         const result = await tx.serviceRequest.updateMany({
           where: { restaurantId, id, resolvedAt: null },
           data: { resolvedAt: new Date() },
         });
         if (!result.count) throw new ConflictException('Already resolved');
+        if (!cancel && row.kind === 'WATER' && row.waterPrice.gt(0)) {
+          const session = await tx.tableSession.findUniqueOrThrow({
+            where: { restaurantId_id: { restaurantId, id: sessionId } },
+            select: {
+              closedAt: true,
+              bill: { select: { id: true } },
+              table: { select: { name: true } },
+            },
+          });
+          if (session.closedAt || session.bill)
+            throw new ConflictException('Billing already closed');
+          const price = row.waterPrice;
+          await tx.order.create({
+            data: {
+              restaurantId,
+              sessionId,
+              requestId: id,
+              quote: createHash('sha256')
+                .update('water:' + id)
+                .digest('hex'),
+              manual: true,
+              status: 'SERVED',
+              tableName: session.table.name,
+              number: randomBytes(5).toString('hex').toUpperCase(),
+              total: price,
+              items: {
+                create: {
+                  name: 'Water',
+                  variant: 'water',
+                  quantity: 1,
+                  unitPrice: price,
+                  lineTotal: price,
+                },
+              },
+            },
+          });
+          await tx.tableSession.update({
+            where: { restaurantId_id: { restaurantId, id: sessionId } },
+            data: { unsettled: true },
+          });
+        }
         return { id, sessionId: row.sessionId, value: { id } };
       },
     );
@@ -187,7 +248,7 @@ class ServiceController {
     @CurrentDining() s: DiningContext,
     @Body() input: RequestInput,
   ) {
-    return this.desk.create(s, input.kind);
+    return this.desk.create(s, input.kind, input.expectedPrice);
   }
   @RequiresDining() @Get('dining/requests') mine(
     @CurrentDining() s: DiningContext,
@@ -206,6 +267,14 @@ class ServiceController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.desk.acknowledge(actor, id);
+  }
+  @Post('requests/:id/cancel-water')
+  @Roles('RESTAURANT_OWNER', 'MANAGER', 'WAITER', 'CASHIER')
+  cancelWater(
+    @CurrentUser() actor: Principal,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.desk.resolve(actor, id, true);
   }
   @Post('requests/:id/resolve')
   @Roles('RESTAURANT_OWNER', 'MANAGER', 'WAITER', 'CASHIER')

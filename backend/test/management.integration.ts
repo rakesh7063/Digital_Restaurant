@@ -93,7 +93,7 @@ test('only owners edit their own restaurant and settings', async () => {
   await api().get('/api/v1/restaurant').expect(401);
   await as(waiter)
     .get('restaurant')
-    .expect(200, { id: a, name: 'Original', timeZone: 'UTC' });
+    .expect(200, { id: a, name: 'Original', timeZone: 'Asia/Kolkata' });
   await as(manager).patch('restaurant').send({ name: 'Denied' }).expect(403);
   await as(owner)
     .patch('restaurant')
@@ -110,7 +110,7 @@ test('only owners edit their own restaurant and settings', async () => {
     .expect(200, { id: a, name: 'Birch', timeZone: 'UTC' });
   await as(foreign)
     .get('restaurant')
-    .expect(200, { id: b, name: 'Original', timeZone: 'UTC' });
+    .expect(200, { id: b, name: 'Original', timeZone: 'Asia/Kolkata' });
 });
 test('owner profile and menu images remain scoped', async () => {
   const profile = {

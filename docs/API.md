@@ -74,7 +74,7 @@ The session creation response contains token, tokenType, sessionId, restaurantId
 
 | Method | Path under /api/v1 | Request |
 |---|---|---|
-| POST | /dining/menu | Public JSON body containing the current QR code field, as for preview |
+| POST | /dining/menu | Public JSON body containing the current QR code field, as for preview. Returns optional public restaurant address and logoUrl. |
 | GET | /dining/cart | Dining bearer |
 | PUT | /dining/cart/items/{id} | Dining bearer and JSON body such as `{"quantity":2}` |
 | DELETE | /dining/cart/items/{id} | Dining bearer |
@@ -110,18 +110,19 @@ All endpoints below use /api/v1. Operational staff actions also allow owners and
 | GET /dining/bills | Dining | Current session bill and payment status |
 | POST /payments | Cashier | Record billId, method CASH, CARD or UPI and amount as a two-place decimal string. Optional reference up to 64 characters |
 | GET /payments | Cashier | Paginated payment history |
-| GET /reports/sales | Owner, manager | Inclusive from and to dates in YYYY-MM-DD, up to 366 days. UTC by default, local=1 uses the restaurant time zone |
+| GET /reports/dishes | Owner, manager | Same date bounds and local flag as sales. Returns zone, orders by placement time newest first with status and item prices, and next. Pass next as after until null. Up to 250 orders per page. Default filters by placement date including rejected orders. With paid=1, filter by payment date and return only paid bill lines at their billed prices. Each paid line includes paidAt. The dashboard defaults to paid=1. |
+| GET /reports/sales | Owner, manager | Inclusive from and to dates in YYYY-MM-DD, up to 366 days. UTC by default, local=1 uses the restaurant time zone. Top dishes group paid bill items by their recorded name (including selected size and extras) and exact unitPrice. Each row has priceVaries=false. |
 | GET /reports/audit | Owner, manager | Latest 100 tenant activity records |
 | POST /auth/forgot-password | Public, rate limited | Email. Returns 202 for known and unknown addresses, 503 if password email is disabled |
 | POST /auth/reset-password | Public, rate limited | Single-use token and new password (12-256 characters). Returns 204 and revokes existing sessions |
 | GET, POST /admin/restaurants | SUPER_ADMIN only | Paginated directory or atomic restaurant and owner creation with name, slug, email and optional HTTPS logoUrl. The response includes invitationSent |
-| GET /admin/restaurants/summary | SUPER_ADMIN only | Total, active, suspended, in-trial, subscribed and expired counts with UTC asOf date |
+| GET /admin/restaurants/summary | SUPER_ADMIN only | Total, active, suspended, in-trial, subscribed and expired counts with Asia/Kolkata asOf date |
 | GET /admin/restaurants/{id} | SUPER_ADMIN only | Management fields, owner email and activation, last 20 platform audit events for the acting platform |
 | PATCH /admin/restaurants/{id} | SUPER_ADMIN only | version, enabled, plan, subscription and conditional trialEnd |
 
 Platform management excludes workspaces containing a SUPER_ADMIN account. Slugs are unique lowercase letters or digits separated by single hyphens, up to 63 characters. Existing rows use their UUID. Omitting slug generates a UUID for older clients. Duplicate owner email or slug returns 409 without provisioning a partial tenant.
 
-Send adminVersion as version on updates. Stale versions return 409. Plan is a name of up to 60 characters. Subscription values are NONE, TRIAL, ACTIVE, EXPIRED and CANCELLED. Only TRIAL requires and accepts trialEnd in YYYY-MM-DD. It remains in trial through that UTC date. Past trial dates count as expired. Subscription counts include suspended restaurants. There is no automatic charge or access change. Suspending a restaurant revokes staff credentials, disconnects live updates and blocks QR, staff and guest access. Reactivation requires a new staff login. Unexpired guest sessions can resume. Orders and financial records remain intact.
+Send adminVersion as version on updates. Stale versions return 409. Plan is a name of up to 60 characters. Subscription values are NONE, TRIAL, ACTIVE, EXPIRED and CANCELLED. Only TRIAL requires and accepts trialEnd in YYYY-MM-DD. It remains in trial through that India calendar date. Past trial dates count as expired. Subscription counts include suspended restaurants. There is no automatic charge or access change. Suspending a restaurant revokes staff credentials, disconnects live updates and blocks QR, staff and guest access. Reactivation requires a new staff login. Unexpired guest sessions can resume. Orders and financial records remain intact.
 
 Sales responses include timeZone, averageBill, daily totals for payment dates, method totals and the ten most popular dishes by paid quantity. The history array contains the latest 100 orders created within the requested period. Order counts include rejected orders. Item totals are before discounts and tax. Recorded sales and average paid bill use actual payments. Outstanding bills are current regardless of date range. The audit endpoint is independent of the selected dates.
 
@@ -161,3 +162,12 @@ PUT /api/v1/dining/cart/items/{menuItemId} replaces the quantity of one combinat
 ~~~
 
 Omitted size selects the first size when present. Omitted extras select none. Extra order is irrelevant. The API calculates prices from the current tenant menu. The cart returns a lineId for DELETE /api/v1/dining/cart/lines/{lineId}. The original item deletion route removes all combinations for that dish. Cart quote changes require review. Removed options block checkout until the stale line is removed. Order lines retain the selected names and unit price for kitchen and billing. Staff manual entry uses the base selection.
+
+## Dining updates (migration 20261217090000_water_india)
+
+- Owner PATCH /restaurant/billing accepts optional waterPrice as a nonnegative INR string with up to two decimal places alongside taxBps and discountBps. The default is 0.00. GET /restaurant/billing and POST /dining/menu expose the configured price.
+- POST /dining/requests with kind WATER should send expectedPrice from the menu. Missing price is accepted only for complimentary water. A stale price returns 409. The stored request keeps its original price after owner edits. Acknowledgement does not charge the guest.
+- POST /requests/{id}/resolve confirms delivery. For paid water it atomically records one served order and marks the table unsettled. POST /requests/{id}/cancel-water resolves an undelivered request without charging. These operations use the same tenant and role checks. Concurrent duplicate resolution returns 409. Deliver or cancel paid water before issuing a bill. Previously placed requests remain complimentary.
+- PUT /dining/cart/items/{id} accepts replaceLineId and the current cart quote to edit an existing variant. Pass its full quantity and all selected extras. The server checks the cart quote and recalculates prices. Matching variants merge up to 99 units. Already submitted orders retain their original prices and options.
+- GET /dining/orders contains the visit history. The displayed running subtotal excludes rejected orders, discounts and tax. The issued bill covers all served orders for that session, including charged water.
+- Restaurant settings migrate to Asia/Kolkata, including existing rows. The application displays local times and requests local=1 for sales summaries. Raw timestamps remain absolute instants and the unqualified legacy sales endpoint retains its UTC contract. The owner can edit address and time zone in Settings.

@@ -333,6 +333,7 @@ export async function settings() {
     box(
       'sheet',
       title(r.name),
+      line('Address', r.address || 'Add your address'),
       line('Time zone', r.timeZone),
       line('Currency', 'INR'),
       has('RESTAURANT_OWNER')
@@ -341,6 +342,7 @@ export async function settings() {
               'Restaurant details',
               [
                 text('name', 'Name', r.name, 150),
+                field('address','Address','text',r.address || '',{maxLength:300,required:false}),
                 text('timeZone', 'IANA time zone', r.timeZone),
               ],
               'Save',

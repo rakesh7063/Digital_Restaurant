@@ -1,3 +1,11 @@
+import { DishExport } from './DishExport';
+import {
+  Banknote,
+  ClipboardList,
+  ReceiptText,
+  Armchair,
+  TrendingUp,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -14,6 +22,7 @@ import { Table } from '@/components/ui/Table';
 import { useStaffUpdates } from '@/lib/useStaffUpdates';
 import { inr } from '@/lib/money';
 import {
+  dishPrice,
   currentOrders,
   activity,
   report,
@@ -32,6 +41,7 @@ export default function Reports({ scope, zone, path }: Props) {
     new Date(),
   );
   const { from, to } = filter ?? { from: today, to: today };
+  const yesterday = shift(today, -1);
   const start = filter ? from : shift(today, -6);
   const q = useQuery({
     queryKey: [...scope, 'sales', zone, from, to, start, detailed],
@@ -57,6 +67,38 @@ export default function Reports({ scope, zone, path }: Props) {
   const enabled = room.filter((t) => t.status !== 'DISABLED');
   return (
     <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant={filter ? 'outline' : undefined}
+            onClick={() => {
+              set(undefined);
+              warn(false);
+            }}
+          >
+            Today
+          </Button>
+          <Button
+            type="button"
+            variant={
+              from === yesterday && to === yesterday ? undefined : 'outline'
+            }
+            onClick={() => {
+              set({ from: yesterday, to: yesterday });
+              warn(false);
+            }}
+          >
+            Yesterday
+          </Button>
+        </div>
+        <DishExport key={from + to} from={from} to={to} />
+      </div>
+      <p className="text-sm text-muted">
+        Paid dishes uses the payment date, including orders placed earlier. All
+        orders placed uses the order date. Dish totals exclude bill-level tax
+        and discounts.
+      </p>
       <form
         className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => {
@@ -73,6 +115,7 @@ export default function Reports({ scope, zone, path }: Props) {
           set({ from, to });
         }}
       >
+        <span className="self-center font-semibold">Custom dates</span>
         <Field
           key={'from' + from}
           type="date"
@@ -90,16 +133,7 @@ export default function Reports({ scope, zone, path }: Props) {
           max="9999-12-31"
         />
         <Button>Apply dates</Button>
-        <Button
-          type="reset"
-          variant="outline"
-          onClick={() => {
-            set(undefined);
-            warn(false);
-          }}
-        >
-          Today
-        </Button>
+
         <Button type="button" variant="outline" onClick={() => q.refetch()}>
           Refresh
         </Button>
@@ -124,16 +158,91 @@ export default function Reports({ scope, zone, path }: Props) {
           <Card
             key={name}
             className={
-              'min-w-0 p-5 ' + (i === 0 ? 'bg-primary text-white' : '')
+              'min-w-0 p-5 shadow-sm transition-shadow hover:shadow-md ' +
+              (i === 0 ? 'bg-primary text-white' : '')
             }
           >
-            <h2 className="text-sm font-semibold">{name}</h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold">{name}</h2>
+              {[Banknote, ClipboardList, ReceiptText, Armchair].map(
+                (Icon, index) =>
+                  i === index ? (
+                    <Icon
+                      key={index}
+                      aria-hidden
+                      size={30}
+                      className="rounded-lg bg-teal-100 p-1.5 text-teal-900"
+                    />
+                  ) : null,
+              )}
+            </div>
             <p className="mt-2 break-words text-2xl font-bold tabular-nums">
               {n}
             </p>
           </Card>
         ))}
       </div>
+      <Card className="min-w-0 overflow-hidden">
+        <h2 className="flex items-center gap-2 text-lg font-bold">
+          <TrendingUp className="text-accent" />
+          Trending dishes
+        </h2>
+        <p className="text-sm text-muted">
+          Top 10 on paid bills. Each size, extra combination and selling price
+          is shown separately.
+        </p>
+        {sales.top.some((d) => !d.unitPrice || d.priceVaries) && (
+          <p role="alert" className="mt-2 text-sm text-amber-800">
+            Exact unit prices are unavailable. Update the restaurant API and
+            refresh this page.
+          </p>
+        )}
+        {!sales.top.length ? (
+          <p className="mt-4">No recorded sales for these dates.</p>
+        ) : (
+          <div className="mt-4 overflow-x-auto">
+            <table
+              aria-label="Trending dishes"
+              className="w-full min-w-[34rem] text-right text-sm tabular-nums [&_td]:p-3 [&_th]:p-3"
+            >
+              <thead className="text-muted">
+                <tr>
+                  <th className="text-center">Rank</th>
+                  <th className="text-left">Dish name</th>
+                  <th>Quantity sold</th>
+                  <th>Unit price</th>
+                  <th>Total sales</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sales.top.map((d, i) => (
+                  <tr
+                    key={JSON.stringify([d.name, d.unitPrice])}
+                    className={
+                      i === 0
+                        ? 'bg-teal-50 text-teal-950'
+                        : 'border-t border-border'
+                    }
+                  >
+                    <td className="text-center">
+                      <span className="sr-only">Rank {i + 1}</span>
+                      <span aria-hidden className="text-lg">
+                        {['🥇', '🥈', '🥉'][i] ?? i + 1}
+                      </span>
+                    </td>
+                    <th scope="row" className="max-w-52 break-words text-left">
+                      {d.name}
+                    </th>
+                    <td>{d.quantity}</td>
+                    <td className="whitespace-nowrap">{dishPrice(d)}</td>
+                    <td className="font-bold">{inr(d.revenue)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         <Card className="min-w-0 p-5">
           <h2 className="text-lg font-bold">Daily sales (₹)</h2>
@@ -207,25 +316,6 @@ export default function Reports({ scope, zone, path }: Props) {
           </p>
         </Card>
       </div>
-      <Card>
-        <h2 className="text-lg font-bold">Popular dishes</h2>
-        <p className="text-sm text-muted">
-          Units sold and item totals before tax and discounts
-        </p>
-        {!sales.top.length && (
-          <p className="mt-4">No recorded sales for these dates.</p>
-        )}
-        {sales.top.map((d, i) => (
-          <Row key={d.name}>
-            <span className="rounded-full bg-teal-50 px-3 py-1 text-accent">
-              {i + 1}
-            </span>
-            <strong className="min-w-0 flex-1 break-words">{d.name}</strong>
-            <span>{d.quantity} sold</span>
-            <span>{inr(d.revenue)}</span>
-          </Row>
-        ))}
-      </Card>
       <Card>
         <h2 className="text-lg font-bold">
           Unsettled orders now ({open.length})

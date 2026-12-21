@@ -254,5 +254,41 @@ Reproduced the original HTTPS job 153354013948 failure locally by delaying the r
 - BLOCKED by local-only scope. Remote DNS, trusted TLS, VPS migration, scheduled backup execution and off-host restoration remain unverified.
 - MANUAL VERIFICATION REQUIRED. Actual inbox delivery and all physical checks in docs/DEVICE_ACCEPTANCE.md remain pending before restaurant sign-off.
 
-### 2026-12-19 — Main branch README
-Documented the pilot objective, UI screenshots, 15 modules, architecture, developer setup and service walkthrough. PASSED checks for 26 local link and anchor references, module coverage, npm script names, fresh environment initialization and Compose configuration. Documentation only. Application suites and a full clean startup were not rerun.
+## Render and Supabase demo preparation
+
+PASSED locally. Node 24 npm ci (retry after Windows file lock), Prisma deploy and status on isolated PostgreSQL with 13 migrations, backend build, lint, 16 unit and 55 integration tests. Dockerfile.render built React and Nest together. A disposable container using the Render URL fallback on port 10000 passed readiness, Edge home, owner redirect, login, recovery screen, QR entry, API and asset 404s and Socket.IO handshake checks. Existing VPS and local deployment paths remain separate.
+
+PENDING. No hosted database access or Render deployment performed. Follow docs/RENDER.md. The Free service has no working Gmail SMTP delivery. Verify the hosted URL, migrations, operator bootstrap, mail transport and devices before any restaurant rollout.
+
+## Hosted operator verification
+PASSED. Created the first platform operator, verified the active role and password hash in Supabase, confirmed login and SUPER_ADMIN identity through the deployed HTTPS API and signed out the verification session. No credentials recorded here.
+
+## 2026-12-17 | Dining fixes verified locally
+
+- Owner Settings sets INR per water delivery, default 0 (complimentary). Paid requests snapshot the displayed price. Acknowledgement and cancellation never charge. Delivery creates a served line under a session lock. Duplicate deliveries conflict. The cashier waits for pending paid water before issuing a bill.
+- Guests can apply extras to an existing serving or edit them in the cart. Quote checks prevent stale replacements. Tracking pages display all orders with a visit subtotal. Existing consolidated billing remains server-calculated. The owner address shortcut opens a multiline editor and cashier receipts show the profile address.
+- Migration 20261217090000_water_india sets existing restaurant settings and new defaults to Asia/Kolkata. It leaves stored instants and previously issued bills unchanged. The legacy UI requests local sales days. Platform calendar dates use IST.
+- PASSED locally. Node 24 npm ci, 14 Prisma migrations, no schema drift, builds, lint, type checking, 16 backend unit, 56 PostgreSQL integration and 68 frontend tests. Legacy browser, React Edge and isolated Docker HTTPS release passed. The HTTPS run preceded a final markup-only restaurant name wrapper, verified in the final React browser run. Browser checks covered two orders, onion, water, a 477.50 UPI receipt and 526.50 sales after a second table. Concurrent resolution, cancellation and re-pricing were covered across the suites. Initial ambiguous subtotal and address/name selector failures were corrected. Local demo backup and API refresh completed. Health reported ok.
+- PENDING. No GitHub push or hosted deployment. Render and Supabase remain unchanged. Back up before deploying the migration, then have each owner set the desired price and verify physical devices and printer.
+
+### Four-order visit
+PASSED locally. Guest tracking now has a compact status list and links to individual orders. The Edge test placed four guest orders in one session, refreshed during preparation, verified earlier statuses, delivered water and checked one five-line bill for INR 875.50. It verified the paid state and list after reload, session closure, and INR 924.50 across two tables. Frontend lint, typecheck, unit tests, build and browser suite passed. Hosted deployment remains unchanged.
+
+## 2026-12-18 — Owner reporting and guest downloads
+
+- PASSED locally. Today, Yesterday and custom restaurant dates, dashboard metrics, trending paid dishes by quantity with average unit price and gross line sales. Owner and manager CSV uses paginated order placement times and includes all statuses. Printable HTML guest bills show payment state.
+- PASSED on Node 24. Backend npm ci, migration deploy to isolated PostgreSQL, both builds, lint and type checks, 16 backend unit, 56 integration and 70 frontend tests. Edge Playwright passed including CSV, paid bill contents, date filtering and responsive layouts. Fixed duplicate download variable during lint.
+- MANUAL VERIFICATION REQUIRED for physical phone downloads and printing. No remote deployment performed. No migration needed.
+
+### Trending dishes table, 2026-12-18
+Rank medals, dish name, quantity sold, unit price and total sales. Only mixed prices show Avg. using paid line sales divided by units. PASSED locally on Node 24, builds, lint, 16 backend unit, 71 frontend tests, 56 integration and Edge workflow. Initial database setup failed before tables existed. Applied 14 migrations and reran integration and browser successfully. Vite logged WebSocket resets during the passing run. No remote deployment.
+
+### 2026-12-18 — Dish options, actual prices and restaurant branding
+Pizza preset limited to pizza names. Trending rows now group by selected dish description and exact paid unit price, replacing averages. Public menu exposes configured logo and address for guest headers and bills. Restaurant staff headers, kitchen and cashier receipts use the restaurant profile. Downloaded HTML references the HTTPS logo.
+PASSED locally on Node 24 with migrated isolated PostgreSQL, both builds and lint, 16 backend unit, 56 integration, 71 frontend tests and Edge workflow including coffee, pizza, size with onion, guest logo and downloaded bill. Vite logged a WebSocket reset during the successful run. MANUAL VERIFICATION REQUIRED for physical printing. No deployment.
+
+### 2026-12-18 — Local reporting API refresh and settings feedback
+Confirmed stale local Docker API lacked unit prices and returned 404 for reports/dishes. Rebuilt only the API and verified healthy. PASSED in local Edge for Dec 16–18 with six prices, HTTP 200 and 10 CSV lines from four orders. Today alone returned no orders by placement time. Added mismatch feedback and separate success toasts after profile and billing saves. PASSED frontend build, lint, 71 unit tests and isolated Edge workflow including both toasts. Vite reported transient socket resets. No remote deployment.
+
+### 2026-12-18 — Paid dish exports
+The placement-only CSV excluded earlier orders paid today. Paid dishes now defaults to payment date with billed prices and both timestamps. All orders placed remains available. PASSED local demo Edge download with two orders, four rows and INR 385 paid today including earlier orders. PASSED builds, lint, 16 backend and 71 frontend unit tests, 56 integration tests including Kolkata date and tenant isolation, and Edge suite covering both modes. Vite logged transient socket resets. Local API rebuilt and healthy. No migration or remote deployment.

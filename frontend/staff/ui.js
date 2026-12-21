@@ -11,6 +11,7 @@ export const has = (...roles) => roles.some((r) => state.me.roles.includes(r));
 export const money = (n) => '₹' + n;
 export const time = (s) =>
   new Date(s).toLocaleString('en-IN', {
+    timeZone: state.restaurant?.timeZone || 'Asia/Kolkata',
     hour: '2-digit',
     minute: '2-digit',
     day: 'numeric',

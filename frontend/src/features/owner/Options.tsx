@@ -11,7 +11,13 @@ export function optionValues(data: FormData, key: keyof Config) {
     price: String(prices[index]),
   }));
 }
-export function Options({ dish }: { dish?: Config }) {
+export function Options({
+  dish,
+  dishName,
+}: {
+  dish?: Config;
+  dishName: string;
+}) {
   const [groups, set] = useState({
     sizes: dish?.sizes ?? [],
     extras: dish?.extras ?? [],
@@ -23,27 +29,29 @@ export function Options({ dish }: { dish?: Config }) {
         The first size uses the dish price. Enter the amount to add for each
         other size or extra. Keep all choices consistent with the dietary label.
       </p>
-      {!groups.sizes.length && !groups.extras.length && (
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() =>
-            set({
-              sizes: [
-                { name: 'Small', price: '0' },
-                { name: 'Medium', price: '50' },
-                { name: 'Large', price: '100' },
-              ],
-              extras: [
-                { name: 'Extra cheese', price: '30' },
-                { name: 'Onion', price: '15' },
-              ],
-            })
-          }
-        >
-          Use pizza options
-        </Button>
-      )}
+      {/\bpizzas?\b/i.test(dishName) &&
+        !groups.sizes.length &&
+        !groups.extras.length && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() =>
+              set({
+                sizes: [
+                  { name: 'Small', price: '0' },
+                  { name: 'Medium', price: '50' },
+                  { name: 'Large', price: '100' },
+                ],
+                extras: [
+                  { name: 'Extra cheese', price: '30' },
+                  { name: 'Onion', price: '15' },
+                ],
+              })
+            }
+          >
+            Use pizza options
+          </Button>
+        )}
       {(['sizes', 'extras'] as const).map((key) => {
         const rows = groups[key],
           title = key === 'sizes' ? 'Size' : 'Extra';

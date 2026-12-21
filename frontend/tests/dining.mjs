@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
 import { verifyOwner } from './owner.mjs';
@@ -39,6 +40,11 @@ export async function verifyDining(browser, base, seed, foreign, db) {
     if (!response.ok()) throw Error(path + ' failed ' + response.status());
     return response.status() === 204 ? null : response.json();
   }
+  await staff(
+    'restaurant/billing',
+    { waterPrice: '12.50', taxBps: 0, discountBps: 0 },
+    'PATCH',
+  );
   const category = await db.menuCategory.findFirstOrThrow({
     where: { restaurantId: seed.restaurantId, name: 'Lunch' },
   });
@@ -94,6 +100,19 @@ export async function verifyDining(browser, base, seed, foreign, db) {
     connectionType: 'cellular4g',
   });
   const start = Date.now();
+  await db.restaurant.update({
+    where: { id: seed.restaurantId },
+    data: {
+      address: '17 Demo Street',
+      logoUrl: 'https://brand.invalid/logo.png',
+    },
+  });
+  await page.route('https://brand.invalid/logo.png', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><circle cx="12" cy="12" r="10"/></svg>',
+    }),
+  );
   await page.goto(scan);
   await button('Start dining').waitFor();
   console.log(
@@ -156,9 +175,20 @@ export async function verifyDining(browser, base, seed, foreign, db) {
   await page.getByRole('link', { name: /View cart.*543[.]00/ }).click();
   await page.reload();
   await button('Decrease Garden Pizza / Small').click();
-  await expect(page.getByText('Subtotal').locator('..')).toContainText(
-    '344.00',
-  );
+  await expect(
+    page.getByText('Subtotal', { exact: true }).locator('..'),
+  ).toContainText('344.00');
+  const onion = page.getByRole('button', { name: /Onion.*each/ });
+  await onion.click();
+  await expect(
+    page.getByText('Subtotal', { exact: true }).locator('..'),
+  ).toContainText('329.00');
+  await page.reload();
+  await expect(onion).toHaveAttribute('aria-pressed', 'false');
+  await onion.click();
+  await expect(
+    page.getByText('Subtotal', { exact: true }).locator('..'),
+  ).toContainText('344.00');
   await button(
     'Decrease Garden Pizza / Large / + Extra cheese / + Onion',
   ).click();
@@ -168,18 +198,18 @@ export async function verifyDining(browser, base, seed, foreign, db) {
   await button('Increase Masala Dosa').click();
   await page.getByRole('link', { name: /View cart.*251.00/ }).click();
   await page.reload();
-  await expect(page.getByText('Subtotal').locator('..')).toContainText(
-    '251.00',
-  );
+  await expect(
+    page.getByText('Subtotal', { exact: true }).locator('..'),
+  ).toContainText('251.00');
   const item = await db.menuItem.findFirstOrThrow({
     where: { restaurantId: seed.restaurantId, name: 'Masala Dosa' },
   });
   const update = (data) => staff('menu/items/' + item.id, data, 'PATCH');
   await update({ price: '130.00' });
   await button('Place order').click();
-  await expect(page.getByText('Subtotal').locator('..')).toContainText(
-    '260.00',
-  );
+  await expect(
+    page.getByText('Subtotal', { exact: true }).locator('..'),
+  ).toContainText('260.00');
   expect(await staff('orders', undefined, 'GET')).toHaveLength(0);
   await update({ available: false });
   await button('Place order').click();
@@ -380,16 +410,103 @@ export async function verifyDining(browser, base, seed, foreign, db) {
     ).status;
   }, order.sessionId);
   expect(denied).toBe(403);
+  await page.getByText('Back to menu').click();
+  await button('Add Garden Pizza Small').click();
+  await page.getByRole('link', { name: /View cart.*199[.]00/ }).click();
+  await page.getByRole('button', { name: /Onion.*each/ }).click();
+  await expect(
+    page.getByText('Subtotal', { exact: true }).locator('..'),
+  ).toContainText('214.00');
+  await button('Place order').click();
+  const stages = page.locator('[aria-current="step"]');
+  await expect(stages).toHaveCount(2);
+  await page.reload();
+  await expect(stages).toContainText(['Awaiting confirmation', 'Served']);
+  const next = (await staff('orders', undefined, 'GET')).find(
+    (o) => o.sessionId === order.sessionId && o.id !== order.id,
+  );
+  expect(next.items[0].name).toBe('Garden Pizza / Small / + Onion');
+  const ticket = await staff('orders/' + next.id + '/confirm', {});
+  await staff('kitchen/tickets/' + ticket.id + '/start', {});
+  await expect(stages).toContainText(['Preparing', 'Served']);
+  const extraOrders = [];
+  const summary = page.getByRole('navigation', {
+    name: 'All orders this visit',
+  });
+  for (const count of [3, 4]) {
+    await page.getByText('Back to menu').click();
+    await button('Add Garden Pizza Small').click();
+    await page.getByRole('link', { name: /View cart.*199[.]00/ }).click();
+    await button('Place order').click();
+    await expect(stages).toHaveCount(count);
+    await page.reload();
+    await expect(summary.getByRole('link')).toHaveCount(count);
+    await expect(
+      summary.getByRole('link').filter({ hasText: next.number }),
+    ).toContainText('Preparing');
+    await expect(
+      summary.getByRole('link').filter({ hasText: order.number }),
+    ).toContainText('Served');
+    const current = (await staff('orders', undefined, 'GET')).find(
+      (o) => o.id === page.url().split('/').pop(),
+    );
+    expect(current.sessionId).toBe(order.sessionId);
+    expect(current.status).toBe('PENDING');
+    extraOrders.push(current);
+  }
+  await staff('kitchen/tickets/' + ticket.id + '/ready', {});
+  await expect(
+    summary.getByRole('link').filter({ hasText: next.number }),
+  ).toContainText('Ready');
+  for (const row of extraOrders) {
+    const more = await staff('orders/' + row.id + '/confirm', {});
+    await staff('kitchen/tickets/' + more.id + '/start', {});
+    await staff('kitchen/tickets/' + more.id + '/ready', {});
+    await staff('orders/' + row.id + '/serve', {});
+  }
+  await staff('orders/' + next.id + '/serve', {});
+  await expect(stages).toHaveText(Array(4).fill(/Served/));
+  await page.getByRole('button', { name: /Water please.*12[.]50/ }).click();
+  await waiter
+    .getByRole('button', { name: /Delivered - charge.*12[.]50/ })
+    .click();
+  await expect(stages).toHaveCount(5);
+  await expect(page.getByText('Visit subtotal').locator('..')).toContainText(
+    '875.50',
+  );
   const cashier = await openCashier(browser, base, seed, errors);
   await cashier.issue('Garden 1');
   await expect(page.getByText('Pay at the counter')).toBeVisible();
+  const bills = await staff(
+    'bills/session/' + order.sessionId,
+    undefined,
+    'GET',
+  );
+  expect(bills).toHaveLength(1);
+  expect(bills[0].items).toHaveLength(5);
+  expect(bills[0].total).toBe('875.50');
   await cashier.pay('UPI');
+  await expect(page.getByText('Paid by UPI')).toBeVisible();
+  const billDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download bill' }).click();
+  const contents = await readFile(await (await billDownload).path(), 'utf8');
+  expect(contents).toContain('Paid by UPI');
+  expect(contents).toContain('875.50');
+  expect(contents).toContain('Garden 1');
+  expect(contents).toContain('17 Demo Street');
+  expect(contents).toContain('https://brand.invalid/logo.png');
+  await expect(page.locator('header')).toContainText('17 Demo Street');
+  await expect(
+    page.locator('header img[src="https://brand.invalid/logo.png"]'),
+  ).toBeVisible();
+  await page.reload();
+  await expect(summary.getByRole('link')).toHaveCount(5);
   await expect(page.getByText('Paid by UPI')).toBeVisible();
   const day = new Date().toISOString().slice(0, 10);
   expect(
     (await staff('reports/sales?from=' + day + '&to=' + day, undefined, 'GET'))
       .revenue,
-  ).toBe('251.00');
+  ).toBe('875.50');
   const garden = waiter.getByRole('button', { name: /Garden 1.*Occupied/ });
   await expect(garden).toContainText('0 orders');
   await cashier.release();
@@ -429,7 +546,7 @@ export async function verifyDining(browser, base, seed, foreign, db) {
   expect(
     (await staff('reports/sales?from=' + day + '&to=' + day, undefined, 'GET'))
       .revenue,
-  ).toBe('300.00');
+  ).toBe('924.50');
   expect(await played()).toEqual([
     784, 988, 1175, 1568, 784, 523, 1047, 1047, 784,
   ]);

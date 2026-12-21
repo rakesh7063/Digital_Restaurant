@@ -1,3 +1,4 @@
+import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   useRef,
@@ -10,7 +11,7 @@ import { z } from 'zod';
 import { ApiError, staff, session } from '@/lib/api';
 import { Button, Input } from '@/components/ui';
 import { Notice, Loading } from '@/components/shared';
-export function useSave(scope: string[]) {
+export function useSave(scope: string[], successToast?: string) {
   const client = useQueryClient();
   const lock = useRef(false);
   const [busy, set] = useState(false);
@@ -29,7 +30,8 @@ export function useSave(scope: string[]) {
     tell('');
     try {
       await staff(path, z.unknown(), method, body);
-      tell(message);
+      if (successToast) toast.success(successToast);
+      else tell(message);
       return true;
     } catch (e) {
       fail(

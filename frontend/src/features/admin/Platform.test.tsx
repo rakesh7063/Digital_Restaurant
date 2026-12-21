@@ -35,7 +35,7 @@ afterEach(() => {
   reset();
   vi.clearAllMocks();
 });
-it('keeps the trial inclusive through its UTC end day', () => {
+it('keeps the trial inclusive through its IST end day', () => {
   expect(status(row, day)).toBe('TRIAL');
   expect(status(row, '2026-12-17')).toBe('EXPIRED');
   expect(row.enabled).toBe(true);

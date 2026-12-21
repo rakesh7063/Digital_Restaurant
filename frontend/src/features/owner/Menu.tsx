@@ -18,6 +18,7 @@ import {
 } from './shared';
 export function Menu({ scope }: Props) {
   const q = useQuery({ queryKey: [...scope, 'inventory'], queryFn: inventory });
+  const [dishName, setDishName] = useState('');
   const [category, set] = useState('');
   const [search, find] = useState('');
   const [editor, show] = useState<{
@@ -37,6 +38,7 @@ export function Menu({ scope }: Props) {
   const dish = dishes.find((d) => d.id === editor?.id);
   const current = item ? dish : categories.find((c) => c.id === editor?.id);
   const open = (kind: 'items' | 'categories', id?: string) => {
+    setDishName(dishes.find((d) => d.id === id)?.name ?? '');
     action.clear();
     show({ kind, id });
   };
@@ -174,6 +176,7 @@ export function Menu({ scope }: Props) {
               label={item ? 'Dish name' : 'Category name'}
               name="name"
               defaultValue={current?.name}
+              onChange={(e) => setDishName(e.target.value)}
             />
             {item && (
               <>
@@ -226,7 +229,7 @@ export function Menu({ scope }: Props) {
                   {...urlProps}
                   defaultValue={dish?.imageUrl}
                 />
-                <Options dish={dish} />
+                <Options dishName={dishName} dish={dish} />
                 <label className="flex min-h-11 items-center gap-3">
                   <input
                     type="checkbox"

@@ -1,4 +1,7 @@
+import { RestaurantBrand } from '@/components/RestaurantBrand';
 import { DishArt, StageArt } from './Art';
+import { download } from '@/lib/download';
+import { billDocument } from './billDocument';
 import type { Selection } from './api';
 import { Dietary } from '@/components/Dietary';
 import { useState } from 'react';
@@ -75,6 +78,11 @@ function DishOptions({
       i.size === size &&
       JSON.stringify(i.extras ?? []) === JSON.stringify(chosen),
   );
+  const sameSize =
+    cart?.items.filter(
+      (i) => i.menuItemId === item.id && i.size === size && i.available,
+    ) ?? [];
+  const existing = !line && sameSize.length === 1 ? sameSize[0] : undefined;
   const cents = (price: string) => BigInt(price.replace('.', ''));
   const amount = [
     item.price,
@@ -109,6 +117,12 @@ function DishOptions({
           </div>
         </fieldset>
       )}
+      {adjust && (
+        <p className="text-sm text-muted">
+          Choose options before tapping Add. To change an item already added,
+          edit it in your cart.
+        </p>
+      )}
       {!!extras.length && (
         <fieldset className="min-w-0">
           <legend className="mb-2 text-sm font-bold">
@@ -141,6 +155,27 @@ function DishOptions({
             ))}
           </div>
         </fieldset>
+      )}
+      {adjust && existing?.lineId && cart?.quote && (
+        <div className="rounded-xl bg-teal-50 p-3">
+          <p className="mb-2 text-sm">
+            Your cart still has {existing.quantity} x {existing.name}. Update
+            those items or tap Add for a separate serving.
+          </p>
+          <Button
+            variant="outline"
+            onClick={() =>
+              adjust(item.id, existing.quantity, {
+                size,
+                extras: chosen,
+                replaceLineId: existing.lineId,
+                quote: cart.quote,
+              })
+            }
+          >
+            Apply to {existing.quantity} in cart
+          </Button>
+        </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
         <strong className="text-lg" aria-live="polite">
@@ -277,7 +312,56 @@ export function Catalog({
     </section>
   );
 }
+function CartExtras({
+  item,
+  line,
+  quote,
+  adjust,
+}: {
+  item?: Dish;
+  line: Cart['items'][number];
+  quote?: string;
+  adjust: Adjust;
+}) {
+  if (!item?.extras?.length) return null;
+  const selected = line.extras ?? [];
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-semibold">
+        Edit extras for all {line.quantity}
+      </legend>
+      <div className="flex flex-wrap gap-2">
+        {item.extras.map((option) => {
+          const active = selected.includes(option.name);
+          return (
+            <button
+              type="button"
+              key={option.name}
+              className="option-chip"
+              aria-pressed={active}
+              onClick={() =>
+                adjust(line.menuItemId, line.quantity, {
+                  size: line.size,
+                  extras: active
+                    ? selected.filter((n) => n !== option.name)
+                    : [...selected, option.name].sort(),
+                  replaceLineId: line.lineId,
+                  quote,
+                })
+              }
+            >
+              {active ? <Check size={15} /> : <Plus size={15} />}
+              {option.name}
+              <small>+{inr(option.price)} each</small>
+            </button>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
 export function Basket({
+  menu,
   cart,
   adjust,
   place,
@@ -286,12 +370,14 @@ export function Basket({
   retry,
 }: {
   cart: Cart;
+  menu?: Menu;
   adjust: Adjust;
   place?: () => void;
   notes?: string;
   onNotes?: (value: string) => void;
   retry: boolean;
 }) {
+  const dishes = menu?.categories.flatMap((c) => c.items) ?? [];
   const blocked = cart.items.some((i) => !i.available);
   return (
     <Card className="space-y-5 p-5">
@@ -308,6 +394,15 @@ export function Basket({
           className="space-y-2 border-b border-border pb-4"
         >
           <h3 className="font-semibold">{i.name}</h3>
+          {place && !retry && i.available && i.lineId && (
+            <CartExtras
+              item={dishes.find((d) => d.id === i.menuItemId)}
+              line={i}
+              quote={cart.quote}
+              adjust={adjust}
+            />
+          )}
+
           <p className="text-sm text-muted">
             {i.quantity} × {inr(i.unitPrice)}
           </p>
@@ -446,6 +541,16 @@ export function Tracking({ order }: { order: Order }) {
     <Card className="space-y-5">
       <StageArt state={order.status} />
       <h2 className="text-xl font-bold">Order #{order.number}</h2>
+      {order.createdAt && (
+        <time className="text-sm text-muted" dateTime={order.createdAt}>
+          {new Date(order.createdAt).toLocaleString('en-IN', {
+            timeZone: 'Asia/Kolkata',
+            dateStyle: 'medium',
+            timeStyle: 'short',
+          })}{' '}
+          IST
+        </time>
+      )}
       <p role="status" className="font-semibold text-accent">
         {label(order.status)}
       </p>
@@ -485,11 +590,41 @@ export function Tracking({ order }: { order: Order }) {
     </Card>
   );
 }
-export function Receipt({ bill }: { bill: Bill }) {
+export function Receipt({
+  bill,
+  restaurant,
+  address,
+  logoUrl,
+  table,
+}: {
+  bill: Bill;
+  restaurant: string;
+  address?: string;
+  logoUrl?: string;
+  table: string;
+}) {
   return (
     <Card className="space-y-4">
+      <RestaurantBrand address={address} logoUrl={logoUrl}>
+        <strong>{restaurant}</strong>
+      </RestaurantBrand>
       <h2 className="text-xl font-bold">Bill #{bill.number}</h2>
       <Lines data={bill} />
+      <Button
+        type="button"
+        onClick={() =>
+          download(
+            'bill-' + bill.number + '.html',
+            billDocument(bill, restaurant, table, address, logoUrl),
+            'text/html;charset=utf-8',
+          )
+        }
+      >
+        Download bill
+      </Button>
+      <p className="text-sm text-muted">
+        Open the saved bill in your browser to print or save as PDF.
+      </p>
       <p role="status" className="font-semibold text-accent">
         {bill.payment ? 'Paid by ' + bill.payment.method : 'Pay at the counter'}
       </p>

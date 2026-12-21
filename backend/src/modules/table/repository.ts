@@ -113,6 +113,14 @@ export class TableRepository {
       where: { qrCode, enabled: true, restaurant: { enabled: true, slug } },
       select: {
         ...context,
+        restaurant: {
+          select: {
+            name: true,
+            address: true,
+            logoUrl: true,
+            settings: { select: { waterPrice: true } },
+          },
+        },
         sessions: { where: occupied(), select: { id: true } },
       },
     });

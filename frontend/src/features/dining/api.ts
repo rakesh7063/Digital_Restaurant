@@ -33,6 +33,7 @@ const ticket = z.object({
   total: money,
 });
 const order = ticket.extend({
+  createdAt: z.string().optional(),
   notes: z.string().nullish(),
   rejectionReason: z.string().nullish(),
   status: z.enum([
@@ -45,6 +46,7 @@ const order = ticket.extend({
   ]),
 });
 const bill = ticket.extend({
+  createdAt: z.string().optional(),
   subtotal: money.optional(),
   discount: money.optional(),
   tax: money.optional(),
@@ -52,6 +54,9 @@ const bill = ticket.extend({
   payment: z.object({ method: z.enum(['CASH', 'UPI', 'CARD']) }).nullable(),
 });
 const menu = z.object({
+  address: z.string().optional(),
+  logoUrl: z.string().optional(),
+  waterPrice: money.optional(),
   restaurantName: z.string(),
   tableName: z.string(),
   available: z.boolean(),
@@ -151,7 +156,11 @@ export async function readVisit(s: z.infer<typeof active>) {
     get(
       'requests',
       z
-        .object({ kind: z.string(), acknowledgedAt: z.string().nullish() })
+        .object({
+          kind: z.string(),
+          waterPrice: money.optional(),
+          acknowledgedAt: z.string().nullish(),
+        })
         .array(),
     ),
   ]);
@@ -165,7 +174,13 @@ export async function readVisit(s: z.infer<typeof active>) {
   return { current, basket, orders, bill: bills[0], requests };
 }
 
-export type Selection = { size?: string; extras?: string[]; lineId?: string };
+export type Selection = {
+  replaceLineId?: string;
+  quote?: string;
+  size?: string;
+  extras?: string[];
+  lineId?: string;
+};
 export function change(
   token: string,
   id: string,
@@ -179,13 +194,25 @@ export function change(
     cart,
     quantity ? 'PUT' : 'DELETE',
     quantity
-      ? { quantity, size: selection?.size, extras: selection?.extras }
+      ? {
+          quantity,
+          size: selection?.size,
+          extras: selection?.extras,
+          replaceLineId: selection?.replaceLineId,
+          quote: selection?.quote,
+        }
       : undefined,
     token,
   );
 }
-export function call(token: string, kind: string) {
-  return request('dining/requests', z.unknown(), 'POST', { kind }, token);
+export function call(token: string, kind: string, expectedPrice?: string) {
+  return request(
+    'dining/requests',
+    z.unknown(),
+    'POST',
+    { kind, expectedPrice },
+    token,
+  );
 }
 const pending = z.object({
   requestId: uuid,

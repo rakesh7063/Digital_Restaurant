@@ -355,6 +355,22 @@ test('concurrent retries, isolated kitchen workflow, frozen prices and single se
   const report = 'reports/sales?from=' + today + '&to=' + today;
   expect((await as(owner).get(report).expect(200)).body.revenue).toBe('39.45');
   expect((await as(foreign).get(report).expect(200)).body.revenue).toBe('0.00');
+  const dishes = report.replace('sales', 'dishes');
+  const exported = (await as(owner).get(dishes).expect(200)).body;
+  expect(exported.orders[0]).toMatchObject({
+    createdAt: expect.any(String),
+    items: expect.arrayContaining([
+      expect.objectContaining({
+        unitPrice: expect.any(String),
+        lineTotal: expect.any(String),
+      }),
+    ]),
+  });
+  expect((await as(foreign).get(dishes).expect(200)).body.orders).toEqual([]);
+  await as(waiter).get(dishes).expect(403);
+  await as(owner)
+    .get(dishes + '&after=invalid')
+    .expect(400);
   await as(waiter).get(report).expect(403);
   const local = 'reports/sales?local=1&from=2025-12-02&to=2025-12-02';
   await db.restaurantSettings.upsert({
@@ -366,10 +382,29 @@ test('concurrent retries, isolated kitchen workflow, frozen prices and single se
     where: { restaurantId: a, billId: bill.id },
     data: { createdAt: new Date('2025-12-01T19:00:00Z') },
   });
+  const paidRange = local.replace('sales?', 'dishes?paid=1&');
+  const paidExport = (await as(owner).get(paidRange).expect(200)).body;
+  expect(paidExport.orders).toMatchObject([
+    {
+      items: [
+        { quantity: 3, lineTotal: '39.45', paidAt: '2025-12-01T19:00:00.000Z' },
+      ],
+    },
+  ]);
+  expect((await as(foreign).get(paidRange).expect(200)).body.orders).toEqual(
+    [],
+  );
+  expect(
+    (
+      await as(owner)
+        .get(paidRange.replaceAll('2025-12-02', '2025-12-01'))
+        .expect(200)
+    ).body.orders,
+  ).toEqual([]);
   expect((await as(owner).get(local).expect(200)).body).toMatchObject({
     daily: [{ day: '2025-12-02', amount: '39.45' }],
     averageBill: '39.45',
-    top: [{ quantity: 3 }],
+    top: [{ quantity: 3, unitPrice: '13.15', priceVaries: false }],
   });
   expect((await as(foreign).get(local).expect(200)).body.daily).toEqual([]);
   await db.restaurantSettings.update({
@@ -827,4 +862,90 @@ test('guest notes are trimmed, validated and bound to the original order', async
     .get('orders/' + original.body.id)
     .expect(200);
   expect(staffOrder.body.notes).toBe('Less spicy');
+});
+
+test('water is priced by owner, locked on request and billed once with repeat orders and edited toppings', async () => {
+  const price = (token: string, waterPrice: string) =>
+    api()
+      .patch('/api/v1/restaurant/billing')
+      .auth(token, { type: 'bearer' })
+      .send({ waterPrice, taxBps: 0, discountBps: 0 });
+  await price(waiter, '12.50').expect(403);
+  await price(owner, '-5').expect(400);
+  await price(owner, '12.50').expect(200);
+  const { guest, order, item, sessionId, table } = await setup();
+  const menu = await api()
+    .post('/api/v1/dining/menu')
+    .send({ code: table.qrCode })
+    .expect(200);
+  expect(menu.body.waterPrice).toEqual('12.50');
+  const first = (await guest.post('dining/orders', order).expect(201)).body;
+  await db.menuItem.update({
+    where: { restaurantId_id: { restaurantId: a, id: item.id } },
+    data: { extras: [{ name: 'Onion', price: '4.00' }] },
+  });
+  const path = 'dining/cart/items/' + item.id;
+  const base = (await guest.put(path, { quantity: 2 }).expect(200)).body;
+  const edit = {
+    quantity: 2,
+    extras: ['Onion'],
+    replaceLineId: base.items[0].lineId,
+    quote: base.quote,
+  };
+  const edited = (await guest.put(path, edit).expect(200)).body;
+  await guest.put(path, edit).expect(409);
+  expect(edited.items).toHaveLength(1);
+  const second = (
+    await guest
+      .post('dining/orders', { requestId: randomUUID(), quote: edited.quote })
+      .expect(201)
+  ).body;
+  for (const row of [second, first]) {
+    const ticket = (
+      await as(waiter)
+        .post('orders/' + row.id + '/confirm')
+        .expect(201)
+    ).body;
+    for (const step of ['start', 'ready'])
+      await as(kitchen)
+        .post('kitchen/tickets/' + ticket.id + '/' + step)
+        .expect(201);
+    await as(waiter)
+      .post('orders/' + row.id + '/serve')
+      .expect(201);
+  }
+  const water = (expectedPrice: string) =>
+    guest.post('dining/requests', { kind: 'WATER', expectedPrice });
+  await water('0.00').expect(409);
+  const cancelled = (await water('12.50').expect(201)).body;
+  await as(waiter)
+    .post('requests/' + cancelled.id + '/cancel-water')
+    .expect(201);
+  const request = (await water('12.50').expect(201)).body;
+  await price(owner, '15').expect(200);
+  const issue = () => as(cashier).post('bills', { sessionId });
+  await issue().expect(409);
+  const serve = () => as(waiter).post('requests/' + request.id + '/resolve');
+  expect(
+    (await Promise.all([serve(), serve()])).map((x) => x.status).sort(),
+  ).toEqual([201, 409]);
+  const rows = (await guest.get('dining/orders')).body;
+  expect(rows).toHaveLength(3);
+  expect(rows.every((o: { status: string }) => o.status === 'SERVED')).toBe(
+    true,
+  );
+  const bill = (await issue().expect(201)).body;
+  expect(bill.total).toBe('86.25');
+  expect(bill.items).toHaveLength(3);
+  expect(bill.items).toContainEqual(
+    expect.objectContaining({ name: 'Water', lineTotal: '12.50' }),
+  );
+  expect(bill.items).toContainEqual(
+    expect.objectContaining({
+      name: item.name + ' / + Onion',
+      lineTotal: '34.30',
+    }),
+  );
+  await water('15.00').expect(409);
+  await price(owner, '0').expect(200);
 });

@@ -1,3 +1,4 @@
+import { RestaurantBrand } from '@/components/RestaurantBrand';
 import { useEffect, useRef, useState } from 'react';
 import {
   Link,
@@ -225,6 +226,14 @@ function Workspace({ visit }: { visit: Visit }) {
   const order = data?.orders.find((o) => o.id === id);
   const basket = data?.basket;
   const bill = data?.bill;
+  const running = (data?.orders ?? []).reduce(
+    (sum, o) =>
+      o.status === 'REJECTED' ? sum : sum + BigInt(o.total.replace('.', '')),
+    0n,
+  );
+  const runningTotal = inr(
+    String(running / 100n) + '.' + String(running % 100n).padStart(2, '0'),
+  );
   const onMenu = !checkout && !id;
   const action = !active ? (
     restaurant.available ? (
@@ -255,7 +264,12 @@ function Workspace({ visit }: { visit: Visit }) {
               {restaurant.tableName}
             </span>
           </div>
-          <h1 className="text-white">{restaurant.restaurantName}</h1>
+          <RestaurantBrand
+            address={restaurant.address}
+            logoUrl={restaurant.logoUrl}
+          >
+            <h1 className="text-white">{restaurant.restaurantName}</h1>
+          </RestaurantBrand>
           <p className="text-sm text-teal-100">
             {active && (
               <span
@@ -306,7 +320,15 @@ function Workspace({ visit }: { visit: Visit }) {
             )}
           </div>
         )}
-        {bill && <Receipt bill={bill} />}
+        {bill && (
+          <Receipt
+            bill={bill}
+            address={restaurant.address}
+            logoUrl={restaurant.logoUrl}
+            restaurant={restaurant.restaurantName}
+            table={restaurant.tableName}
+          />
+        )}
         {active && data && bill?.status !== 'PAID' && (
           <div className="flex flex-wrap gap-2">
             {Object.entries({
@@ -314,7 +336,7 @@ function Workspace({ visit }: { visit: Visit }) {
               WATER: 'Water please',
               BILL: 'Request bill',
             }).map(([kind, title]) => {
-              if (kind === 'BILL' && bill) return null;
+              if (kind !== 'WAITER' && bill) return null;
               const waiting = data.requests.find((r) => r.kind === kind);
               return (
                 <Button
@@ -324,12 +346,23 @@ function Workspace({ visit }: { visit: Visit }) {
                   variant="outline"
                   onClick={() =>
                     run(async () => {
-                      await call(active.token, kind);
+                      await call(
+                        active.token,
+                        kind,
+                        kind === 'WATER'
+                          ? (restaurant.waterPrice ?? '0.00')
+                          : undefined,
+                      );
                       setMessage('Request sent to staff.');
                     })
                   }
                 >
                   {title}
+                  {kind === 'WATER' &&
+                    ' - ' +
+                      (Number(waiting?.waterPrice ?? restaurant.waterPrice) > 0
+                        ? inr(waiting?.waterPrice ?? restaurant.waterPrice!)
+                        : 'Free')}
                   {waiting?.acknowledgedAt
                     ? ' · Acknowledged'
                     : waiting
@@ -339,6 +372,35 @@ function Workspace({ visit }: { visit: Visit }) {
               );
             })}
           </div>
+        )}
+        {data && data.orders.length > 0 && !bill && (
+          <div className="rounded-2xl border border-teal-200 bg-teal-50 p-4">
+            <div className="flex items-center justify-between gap-2 font-bold">
+              <span>Visit subtotal</span>
+              <span>{runningTotal}</span>
+            </div>
+            <p className="text-sm text-muted">
+              All orders except rejected items, before discounts and tax. Water
+              is added on delivery.
+            </p>
+          </div>
+        )}
+        {id && data && data.orders.length > 1 && (
+          <nav aria-label="All orders this visit" className="space-y-2">
+            <h2 className="text-lg font-bold">All orders this visit</h2>
+            {data.orders.map((row) => (
+              <Link
+                key={row.id}
+                to={'/guest/orders/' + row.id}
+                aria-current={row.id === id ? 'page' : undefined}
+                className="flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-white px-4 py-2 text-sm font-semibold"
+              >
+                <span>#{row.number}</span>
+                <span className="text-accent">{label(row.status)}</span>
+                <span>{inr(row.total)}</span>
+              </Link>
+            ))}
+          </nav>
         )}
         {id &&
           (order ? (
@@ -350,7 +412,10 @@ function Workspace({ visit }: { visit: Visit }) {
           ))}
         {data?.orders.map(
           (row) =>
-            row.id !== id && (
+            row.id !== id &&
+            (id ? (
+              <Tracking key={row.id} order={row} />
+            ) : (
               <Link
                 className="flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-xl bg-teal-50 p-4 font-semibold text-accent"
                 key={row.id}
@@ -361,12 +426,13 @@ function Workspace({ visit }: { visit: Visit }) {
                   {label(row.status)} · {inr(row.total)}
                 </span>
               </Link>
-            ),
+            )),
         )}
         {checkout &&
           !bill &&
           (basket ? (
             <Basket
+              menu={restaurant}
               cart={basket}
               adjust={adjust}
               notes={notes}
