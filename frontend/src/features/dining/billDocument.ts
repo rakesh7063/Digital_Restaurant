@@ -43,5 +43,6 @@ export function billDocument(
   ${bill.createdAt ? '<p>Issued ' + new Date(bill.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST</p>' : ''}
   <strong>${bill.status === 'PAID' ? 'Paid' + (bill.payment ? ' by ' + bill.payment.method : '') : 'Unpaid · Pay at the counter'}</strong>
   <table><thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Amount</th></tr></thead>
-  <tbody>${rows}</tbody><tfoot>${totals}</tfoot></table></html>`;
+  <tbody>${rows}</tbody><tfoot>${totals}</tfoot></table>
+  ${bill.googleReviewUrl && /^https:\/\//.test(bill.googleReviewUrl) ? '<p><a rel="noreferrer" href="' + escapeText(bill.googleReviewUrl).replaceAll('"', '&quot;') + '">Review on Google</a></p>' : ''}</html>`;
 }

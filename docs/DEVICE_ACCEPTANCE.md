@@ -45,3 +45,14 @@
 | External inbox | Confirm demo enquiry, invitation and password reset arrive. Redeem once and verify old sessions end | Pending |
 
 Record outstanding failures, responsible person, retest date and restaurant manager sign-off before live use.
+
+## Verified ratings and public QR — MANUAL VERIFICATION REQUIRED
+
+Record restaurant, device, browser, date and observed results. Use a test restaurant and avoid publishing real Google reviews.
+
+- [ ] Download the public QR PNG, print it and scan on Android and iPhone over mobile data. Check the HTTPS hostname, brand, address, prices, photos, dietary labels, category search and both ranking filters.
+- [ ] Confirm no table opens, no cart, service or billing actions appear, and the public menu works without staff sign-in. Scan the actual table QR separately and complete a purchase.
+- [ ] Before payment check that no rating is offered. After payment compare the amount and check all five stars, Skip and Submit Rating. Close the table, reload in the original tab and rate a purchased dish. Verify repeat submissions are blocked.
+- [ ] Use separate paid visits to test Skip and each score. For every visit compare Google destinations on the screen and downloaded paid receipt. Confirm the correct business profile opens without automatic submission.
+- [ ] With the owner signed in on a second device, submit a low score. Verify the live complaint alert, acknowledge, investigate, resolve and reload. Confirm a different restaurant receives nothing. Check neutral and positive scores in the distribution.
+- [ ] Check actual paid quantities and ratings against the dashboard. Verify the configured Top Rated threshold. Disconnect and reconnect the owner device and confirm saved complaints remain visible.

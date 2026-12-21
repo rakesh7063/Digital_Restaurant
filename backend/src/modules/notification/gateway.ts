@@ -32,6 +32,7 @@ export class Updates implements OnGatewayInit {
     });
     const user = await this.staff.validate(claims);
     if (user.roles.includes('SUPER_ADMIN')) throw new Error();
+    socket.data.owner = user.roles.includes('RESTAURANT_OWNER');
     socket.data.account = 'account:' + user.restaurantId + ':' + user.id;
     socket.data.tenant = user.restaurantId;
     return 'staff:' + user.restaurantId;
@@ -66,6 +67,20 @@ export class Updates implements OnGatewayInit {
   @OnEvent('platform.suspended')
   disconnectTenant(id: string) {
     this.server?.in('tenant:' + id).disconnectSockets(true);
+  }
+  @OnEvent('feedback.complaint')
+  async complaint(tenant: string) {
+    const room = 'staff:' + tenant;
+    for (const id of this.server.adapter.rooms.get(room) ?? []) {
+      const socket = this.server.sockets.get(id);
+      if (!socket?.data.owner) continue;
+      try {
+        if ((await this.authorizedRoom(socket)) === room && socket.data.owner)
+          socket.emit('complaint');
+      } catch {
+        socket.disconnect();
+      }
+    }
   }
   @OnEvent('operations.changed')
   async push(event: { restaurantId: string; sessionId: string }) {

@@ -1,3 +1,4 @@
+import { FeedbackModule } from './modules/feedback';
 import { EnquiryModule } from './modules/enquiry';
 import { NotificationModule } from './modules/notification';
 import { OrderModule } from './modules/order';
@@ -47,6 +48,7 @@ export async function createApp(env: Environment) {
     {
       module: AppModule,
       imports: [
+        FeedbackModule.register(env.APP_BASE_URL),
         AuthModule.register(env),
         EnquiryModule.register(env),
         DiningModule.register(env.APP_BASE_URL),

@@ -292,3 +292,11 @@ Confirmed stale local Docker API lacked unit prices and returned 404 for reports
 
 ### 2026-12-18 — Paid dish exports
 The placement-only CSV excluded earlier orders paid today. Paid dishes now defaults to payment date with billed prices and both timestamps. All orders placed remains available. PASSED local demo Edge download with two orders, four rows and INR 385 paid today including earlier orders. PASSED builds, lint, 16 backend and 71 frontend unit tests, 56 integration tests including Kolkata date and tenant isolation, and Edge suite covering both modes. Vite logged transient socket resets. Local API rebuilt and healthy. No migration or remote deployment.
+
+## 2026-12-21 — Verified feedback and public menus
+
+- PASSED locally. Added a signed expiring guest feedback token, payment-backed visit and dish ratings, owner complaints and socket alerts, paid 30-day rankings, configurable Top Rated threshold, owner-confirmed Google destination and browse-only public QR. See docs/API.md. No subscription or payment automation changes.
+- PASSED locally. Node 24, Prisma generation and deploy on isolated PostgreSQL with 15 migrations current, backend and React builds, type checks, lint, 16 backend unit, 61 integration and 73 frontend tests. The original npm install stalled in Prisma postinstall on Windows. Retried npm ci with lifecycle scripts disabled, then ran explicit Prisma generation and verified native dependencies via the suites.
+- PASSED locally. Built-in browser workflow and React Edge tests covering post-closure dish rating, owner complaint transitions, QR decoding and public menu permissions. Fixed an ambiguous onboarding name selector by asserting both header and QR names. Vite reported transient socket resets during navigation. No tests disabled.
+- CI baseline PASSED on main and render-demo. See GitHub Actions for the feature branch result after push.
+- MANUAL VERIFICATION REQUIRED for physical phones, printing and the real Google destination. The owner confirms the listing. No external Google ownership lookup, live deployment or production migration performed.

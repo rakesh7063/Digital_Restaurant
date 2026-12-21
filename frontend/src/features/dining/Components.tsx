@@ -209,14 +209,17 @@ export function Catalog({
   adjust?: Adjust;
 }) {
   const [search, setSearch] = useState('');
+  const [filter, filterBy] = useState<'bestSeller' | 'topRated' | null>(null);
   const [category, setCategory] = useState('');
   const query = search.trim().toLowerCase();
   const groups = menu.categories
     .filter((c) => !category || category === c.id)
     .map((c) => ({
       ...c,
-      items: c.items.filter((i) =>
-        (i.name + ' ' + (i.description ?? '')).toLowerCase().includes(query),
+      items: c.items.filter(
+        (i) =>
+          (!filter || i[filter]) &&
+          (i.name + ' ' + (i.description ?? '')).toLowerCase().includes(query),
       ),
     }))
     .filter((c) => c.items.length);
@@ -234,13 +237,26 @@ export function Catalog({
         />
       </div>
       <div className="flex gap-2 overflow-x-auto p-1">
+        {(['bestSeller', 'topRated'] as const).map((key) => (
+          <Button
+            key={key}
+            variant={filter === key ? undefined : 'outline'}
+            aria-pressed={filter === key}
+            onClick={() => filterBy(filter === key ? null : key)}
+          >
+            {key === 'bestSeller' ? 'Best Sellers' : 'Top Rated'}
+          </Button>
+        ))}
         {[{ name: 'All', id: '' }, ...menu.categories].map((c) => (
           <Button
             key={c.id}
             aria-pressed={c.id === category}
             variant={c.id === category ? 'default' : 'outline'}
             className="shrink-0 rounded-full"
-            onClick={() => setCategory(c.id)}
+            onClick={() => {
+              setCategory(c.id);
+              if (!c.id) filterBy(null);
+            }}
           >
             {c.name}
           </Button>
@@ -248,7 +264,7 @@ export function Catalog({
       </div>
       {!groups.length && (
         <Card role="status">
-          {query || category
+          {query || category || filter
             ? 'No dishes match your selection.'
             : 'There are no dishes on this menu yet.'}
         </Card>
@@ -265,6 +281,25 @@ export function Catalog({
                   photo={item.imageUrl}
                 />
                 <h3 className="font-semibold">{item.name}</h3>
+                <div className="my-2 flex flex-wrap items-center gap-2 text-xs font-semibold">
+                  {item.ratingCount && item.rating ? (
+                    <span className="text-amber-900">
+                      ★ {item.rating.toFixed(1)} ({item.ratingCount})
+                    </span>
+                  ) : (
+                    <span className="text-muted">No ratings yet</span>
+                  )}
+                  {item.bestSeller && (
+                    <span className="rounded-full bg-amber-100 px-2 py-1 text-amber-950">
+                      Best Seller
+                    </span>
+                  )}
+                  {item.topRated && (
+                    <span className="rounded-full bg-teal-100 px-2 py-1 text-teal-950">
+                      Top Rated
+                    </span>
+                  )}
+                </div>
                 <Dietary value={item.dietary} />
                 {item.description && (
                   <p className="mt-1 text-sm leading-relaxed text-muted">

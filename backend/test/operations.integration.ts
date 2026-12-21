@@ -61,6 +61,7 @@ async function setup(t = a) {
     item,
     sessionId: s.sessionId as string,
     token: s.token as string,
+    feedbackToken: s.feedbackToken as string,
     order: { requestId: randomUUID(), quote: cart.body.quote },
   };
 }
@@ -228,7 +229,7 @@ test('stale and unavailable carts roll back without deleting lines', async () =>
   await guest.post('dining/orders', { ...order, total: '0.01' }).expect(400);
 });
 test('concurrent retries, isolated kitchen workflow, frozen prices and single settlement', async () => {
-  const { guest, sessionId, item, order } = await setup();
+  const { guest, sessionId, item, order, feedbackToken } = await setup();
   const second = await setup();
   const results = await Promise.all([
     guest.post('dining/orders', order).expect(201),
@@ -345,12 +346,29 @@ test('concurrent retries, isolated kitchen workflow, frozen prices and single se
   await as(cashier)
     .post('payments', { ...payment, amount: '0.01' })
     .expect(409);
+  const postFeedback = (path: string, data: object = {}) =>
+    api()
+      .post('/api/v1/feedback/' + path)
+      .send({ token: feedbackToken, ...data });
+  await postFeedback('rating', { stars: 1 }).expect(404);
+  await postFeedback('rating', { stars: 4, token: 'bad' }).expect(401);
+  await as(feedbackToken).get('reports/audit').expect(401);
   const paid = await Promise.all([
     as(cashier).post('payments', payment),
     as(cashier).post('payments', payment),
   ]);
   expect(paid.map((p) => p.status).sort()).toEqual([201, 409]);
   expect((await guest.get('dining/bills')).body[0].status).toBe('PAID');
+  const stats = async () =>
+    (await as(owner).get('feedback/dashboard').expect(200)).body.dishes.find(
+      (d: { id: string }) => d.id === item.id,
+    );
+  expect(await stats()).toMatchObject({
+    sold: 3,
+    bestSeller: true,
+    rating: null,
+    ratingCount: 0,
+  });
   const today = new Date().toISOString().slice(0, 10);
   const report = 'reports/sales?from=' + today + '&to=' + today;
   expect((await as(owner).get(report).expect(200)).body.revenue).toBe('39.45');
@@ -411,6 +429,12 @@ test('concurrent retries, isolated kitchen workflow, frozen prices and single se
     where: { restaurantId: a },
     data: { timeZone: 'UTC' },
   });
+  expect(await stats()).toMatchObject({ sold: 0, bestSeller: false });
+  await postFeedback('receipt').expect(404);
+  await db.payment.updateMany({
+    where: { restaurantId: a, billId: bill.id },
+    data: { createdAt: new Date() },
+  });
   const lookup = 'bills/session/' + sessionId;
   expect(
     (await as(cashier).get(lookup).expect(200)).body[0].payment.reference,
@@ -423,6 +447,59 @@ test('concurrent retries, isolated kitchen workflow, frozen prices and single se
   await as(cashier)
     .post('tables/sessions/' + sessionId + '/close')
     .expect(204);
+  const googleReviewUrl = 'https://g.page/r/TestPlace/review';
+  const configure = (url: string) =>
+    api()
+      .patch('/api/v1/feedback/settings')
+      .auth(owner, { type: 'bearer' })
+      .send({ googleReviewUrl: url, minRatings: 1, verified: true });
+  await configure('https://g.page.evil.example/review').expect(400);
+  await configure(googleReviewUrl).expect(200);
+  expect((await postFeedback('receipt').expect(201)).body).toMatchObject({
+    amount: '39.45',
+    googleReviewUrl,
+    stars: null,
+  });
+  await postFeedback('dish', { menuItemId: item.id, stars: 4 }).expect(400);
+  const socket = io((await app.getUrl()) + '/updates', {
+    auth: { staffToken: owner },
+    transports: ['websocket'],
+    forceNew: true,
+  });
+  try {
+    await new Promise<void>((resolve) => socket.once('connect', resolve));
+    const notification = new Promise((resolve) =>
+      socket.once('complaint', resolve),
+    );
+    await postFeedback('rating', { stars: 2 }).expect(201);
+    await notification;
+  } finally {
+    socket.disconnect();
+  }
+  await postFeedback('rating', { stars: 5 }).expect(409);
+  expect((await postFeedback('receipt')).body.googleReviewUrl).toBe(
+    googleReviewUrl,
+  );
+  await postFeedback('dish', { menuItemId: randomUUID(), stars: 4 }).expect(
+    400,
+  );
+  await postFeedback('dish', { menuItemId: item.id, stars: 5 }).expect(201);
+  await postFeedback('dish', { menuItemId: item.id, stars: 3 }).expect(409);
+  expect(await stats()).toMatchObject({
+    rating: 5,
+    ratingCount: 1,
+    topRated: true,
+  });
+  await as(waiter).get('feedback/dashboard').expect(403);
+  const update = (actor: string, status: string) =>
+    api()
+      .patch('/api/v1/feedback/complaints/' + bill.id)
+      .auth(actor, { type: 'bearer' })
+      .send({ status });
+  await update(foreign, 'ACKNOWLEDGED').expect(409);
+  await update(owner, 'RESOLVED').expect(409);
+  for (const status of ['ACKNOWLEDGED', 'INVESTIGATING', 'RESOLVED'])
+    await update(owner, status).expect(200);
   await guest.get('dining/orders').expect(401);
   await guest
     .post('dining/orders', { ...order, requestId: randomUUID() })
@@ -949,3 +1026,84 @@ test('water is priced by owner, locked on request and billed once with repeat or
   await water('15.00').expect(409);
   await price(owner, '0').expect(200);
 });
+
+test('public menu is browse only and disabled with its tenant', async () => {
+  const { slug } = await db.restaurant.findUniqueOrThrow({ where: { id: b } });
+  const path = '/api/v1/public/menu/' + slug;
+  const menu = (await api().get(path).expect(200)).body;
+  expect(menu.categories).toBeDefined();
+  for (const field of [
+    'token',
+    'tableId',
+    'sessionId',
+    'restaurantId',
+    'qrCode',
+    'orders',
+    'payment',
+  ])
+    expect(menu).not.toHaveProperty(field);
+  await api().post(path).send({}).expect(404);
+  await api().post('/api/v1/dining/sessions').send({ slug }).expect(400);
+  await api().post('/api/v1/dining/orders').send({ slug }).expect(401);
+  await api().get('/api/v1/dining/bills').expect(401);
+  await db.restaurant.update({ where: { id: b }, data: { enabled: false } });
+  try {
+    await api().get(path).expect(404);
+  } finally {
+    await db.restaurant.update({ where: { id: b }, data: { enabled: true } });
+  }
+});
+
+test.each([
+  [1, 'OPEN'],
+  [3, 'REVIEW'],
+  [4, 'POSITIVE'],
+  [5, 'POSITIVE'],
+] as const)(
+  'settled %i-star review keeps the same Google destination',
+  async (stars, status) => {
+    const { guest, sessionId, order, feedbackToken } = await setup();
+    const googleReviewUrl = 'https://g.page/r/Restaurant/review';
+    await db.restaurant.update({ where: { id: a }, data: { googleReviewUrl } });
+    const {
+      body: { id },
+    } = await guest.post('dining/orders', order).expect(201);
+    const ticket = (
+      await as(waiter)
+        .post('orders/' + id + '/confirm')
+        .expect(201)
+    ).body;
+    for (const step of ['start', 'ready'])
+      await as(kitchen)
+        .post('kitchen/tickets/' + ticket.id + '/' + step)
+        .expect(201);
+    await as(waiter)
+      .post('orders/' + id + '/serve')
+      .expect(201);
+    const { body: bill } = await as(cashier)
+      .post('bills', { sessionId })
+      .expect(201);
+    await as(cashier)
+      .post('payments', { billId: bill.id, amount: bill.total, method: 'CASH' })
+      .expect(201);
+    const receipt = () =>
+      api()
+        .post('/api/v1/feedback/receipt')
+        .send({ token: feedbackToken })
+        .expect(201);
+    expect((await receipt()).body.googleReviewUrl).toBe(googleReviewUrl);
+    const rate = () =>
+      api()
+        .post('/api/v1/feedback/rating')
+        .send({ token: feedbackToken, stars });
+    expect(
+      (await Promise.all([rate(), rate()])).map((r) => r.status).sort(),
+    ).toEqual([201, 409]);
+    expect((await receipt()).body.googleReviewUrl).toBe(googleReviewUrl);
+    expect(
+      await db.visitRating.findUnique({
+        where: { restaurantId_billId: { restaurantId: a, billId: bill.id } },
+      }),
+    ).toMatchObject({ stars, status });
+  },
+);

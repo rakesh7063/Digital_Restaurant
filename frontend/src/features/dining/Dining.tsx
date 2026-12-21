@@ -1,3 +1,4 @@
+import { Feedback, feedbackKey } from './Feedback';
 import { RestaurantBrand } from '@/components/RestaurantBrand';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -38,6 +39,7 @@ function Entry({ code }: { code: string }) {
   const client = useQueryClient();
   useEffect(() => {
     client.removeQueries({ queryKey: ['guest'] });
+    sessionStorage.removeItem(feedbackKey);
     let valid = false;
     try {
       valid = scan(code, slug);
@@ -92,6 +94,10 @@ function Workspace({ visit }: { visit: Visit }) {
   const error = details.error ?? menu.error;
   const expired =
     error instanceof ApiError && [400, 401, 403, 404].includes(error.status);
+  const paid = data?.bill?.status === 'PAID';
+  useEffect(() => {
+    if (paid) window.scrollTo(0, 0);
+  }, [paid]);
   const previous = useRef<string | undefined>(undefined);
   const expected = useRef<string | undefined>(undefined);
   const currentQuote = data?.basket.quote;
@@ -108,11 +114,15 @@ function Workspace({ visit }: { visit: Visit }) {
   }, [checkout, currentQuote]);
   useEffect(() => {
     if (expired) {
-      if (restore()?.scope === scope) forget();
+      if (restore()?.scope === scope) {
+        if (active?.feedbackToken)
+          sessionStorage.setItem(feedbackKey, active.feedbackToken);
+        forget();
+      }
       client.removeQueries({ queryKey: ['guest', scope] });
       navigate('/guest/rescan', { replace: true });
     }
-  }, [expired, client, navigate, scope]);
+  }, [expired, client, navigate, scope, active?.feedbackToken]);
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [location.pathname]);
@@ -319,6 +329,9 @@ function Workspace({ visit }: { visit: Visit }) {
               <Button onClick={place}>Retry same order</Button>
             )}
           </div>
+        )}
+        {bill?.status === 'PAID' && active?.feedbackToken && (
+          <Feedback token={active.feedbackToken} />
         )}
         {bill && (
           <Receipt

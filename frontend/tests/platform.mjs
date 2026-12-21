@@ -155,7 +155,12 @@ export async function verifyPlatform(page, browser, base, seeds, mail) {
     await owner.locator('#password').fill(password);
     await owner.keyboard.press('Enter');
     await owner.waitForURL(base + '/owner/dashboard', { timeout: 12000 });
-    await expect(owner.getByText(name, { exact: true })).toBeVisible();
+    await expect(
+      owner.locator('main header').getByText(name, { exact: true }),
+    ).toBeVisible();
+    await expect(
+      owner.locator('#guest-feedback').getByText(name, { exact: true }),
+    ).toBeVisible();
     await expect(
       owner.getByText('No recorded sales for these dates.'),
     ).toBeVisible();

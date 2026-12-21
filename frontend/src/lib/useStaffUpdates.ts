@@ -1,3 +1,4 @@
+import { toast } from 'sonner';
 import {
   createContext,
   createElement,
@@ -9,7 +10,7 @@ import {
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { io, type Socket } from 'socket.io-client';
-import { session } from './api';
+import { session, cache } from './api';
 
 const Channel = createContext<Socket | null>(null);
 export function StaffChannel({
@@ -29,11 +30,19 @@ export function StaffChannel({
   );
   useEffect(() => {
     if (!socket) return;
+    const complaint = () => {
+      toast.warning('New low rating. Review the complaint in Owner overview.');
+      void cache.invalidateQueries({
+        predicate: (q) => q.queryKey.includes('experience'),
+      });
+    };
+    socket.on('complaint', complaint);
     const unsubscribe = session.onCredentials(() => {
       socket.disconnect();
       if (session.active()) socket.connect();
     });
     const disconnect = () => {
+      socket.off('complaint', complaint);
       unsubscribe();
       socket.disconnect();
     };

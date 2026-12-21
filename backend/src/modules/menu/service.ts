@@ -1,3 +1,4 @@
+import { Database } from '../../database/database.module';
 import { validateOptions } from './options';
 import { Prisma } from '@prisma/client';
 import {
@@ -33,11 +34,67 @@ function itemView(row: Awaited<ReturnType<MenuRepository['item']>>) {
 }
 @Injectable()
 export class MenuService {
-  constructor(private repo: MenuRepository) {}
-  async catalog(tenant: string) {
-    return (await this.repo.catalog(tenant)).map((row) => ({
+  constructor(
+    private repo: MenuRepository,
+    private db: Database,
+  ) {}
+  async catalog(tenant: string, analytics = false) {
+    const [catalog, ratings, sales, config] = await Promise.all([
+      this.repo.catalog(tenant),
+      this.db.dishRating.groupBy({
+        by: ['menuItemId'],
+        where: { restaurantId: tenant },
+        _avg: { stars: true },
+        _count: true,
+      }),
+      this.db.orderItem.groupBy({
+        by: ['menuItemId'],
+        where: {
+          restaurantId: tenant,
+          menuItemId: { not: null },
+          order: { status: 'SERVED' },
+          billLine: {
+            is: {
+              bill: {
+                payment: {
+                  is: {
+                    createdAt: {
+                      gte: new Date(Date.now() - 30 * 86400000),
+                      lte: new Date(),
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        _sum: { quantity: true },
+        orderBy: [{ _sum: { quantity: 'desc' } }, { menuItemId: 'asc' }],
+      }),
+      this.db.restaurant.findUniqueOrThrow({
+        where: { id: tenant },
+        select: { minRatings: true },
+      }),
+    ]);
+    const scores = new Map(ratings.map((r) => [r.menuItemId, r]));
+    const units = new Map(
+      sales.map((r) => [r.menuItemId, r._sum?.quantity ?? 0]),
+    );
+    const winners = new Set(sales.slice(0, 3).map((r) => r.menuItemId));
+    return catalog.map((row) => ({
       ...categoryView(row),
-      items: row.items.map(itemView),
+      items: row.items.map((item) => {
+        const r = scores.get(item.id),
+          avg = r?._avg?.stars;
+        return {
+          ...itemView(item),
+          rating: avg ? Number(avg.toFixed(2)) : null,
+          ratingCount: r?._count ?? 0,
+          topRated: !!avg && avg >= 4 && (r?._count ?? 0) >= config.minRatings,
+          bestSeller: winners.has(item.id),
+          ...(analytics ? { sold: units.get(item.id) ?? 0 } : {}),
+        };
+      }),
     }));
   }
   async requireAvailable(

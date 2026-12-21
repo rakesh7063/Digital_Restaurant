@@ -27,6 +27,11 @@ class Issue {
   @ApiProperty() @IsUUID() sessionId!: string;
 }
 const fields = {
+  session: {
+    select: {
+      table: { select: { restaurant: { select: { googleReviewUrl: true } } } },
+    },
+  },
   id: true,
   number: true,
   tableName: true,
@@ -43,8 +48,12 @@ const fields = {
   payment: { select: { method: true } },
 } satisfies Prisma.BillSelect;
 function view(row: Prisma.BillGetPayload<{ select: typeof fields }>) {
+  const { session, ...summary } = row;
   return {
-    ...row,
+    ...summary,
+    ...(row.paidAt && session.table.restaurant.googleReviewUrl
+      ? { googleReviewUrl: session.table.restaurant.googleReviewUrl }
+      : {}),
     subtotal: row.subtotal.toFixed(2),
     tax: row.tax.toFixed(2),
     discount: row.discount.toFixed(2),

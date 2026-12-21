@@ -1,3 +1,7 @@
+import { Buffer } from 'node:buffer';
+import { URL } from 'node:url';
+import jsQR from 'jsqr';
+import { PNG } from 'pngjs';
 import { readFile } from 'node:fs/promises';
 import { expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
@@ -55,6 +59,34 @@ export async function verifyOwner(browser, base, credentials, errors) {
     }
   }
   await fits('dashboard');
+  const qrImage = await p
+    .getByRole('img', { name: 'Public menu QR' })
+    .getAttribute('src');
+  const png = PNG.sync.read(Buffer.from(qrImage.split(',')[1], 'base64'));
+  const path = new URL(
+    jsQR(new Uint8ClampedArray(png.data), png.width, png.height).data,
+  ).pathname;
+  expect(path).toMatch(/^\/menu\//);
+  const visitor = await browser.newPage({
+    viewport: { width: 360, height: 800 },
+  });
+  await visitor.goto(base + path);
+  await expect(
+    visitor.getByText('Garden Pizza', { exact: true }),
+  ).toBeVisible();
+  await visitor.getByRole('button', { name: 'Top Rated', exact: true }).click();
+  await expect(
+    visitor.getByText('Garden Pizza', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    visitor.getByRole('button', {
+      name: /^Add|Place order|Request bill|Start dining|Call waiter/i,
+    }),
+  ).toHaveCount(0);
+  await visitor.close();
+  for (const step of ['Acknowledge', 'Investigate', 'Resolve'])
+    await btn(step).click();
+  await expect(main).toContainText('RESOLVED');
   await link('Sales reports');
   await expect(p.getByRole('table', { name: 'Order history' })).toContainText(
     'Garden 1',

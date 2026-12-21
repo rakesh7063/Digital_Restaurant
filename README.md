@@ -16,6 +16,24 @@ The goal is to take a table from its first order to a paid bill with fewer misse
 
 The **free pilot** is manually managed. Select **Request Demo** on the public website to submit an enquiry. A platform administrator creates the restaurant and controls activation and suspension. Pilot restaurants get the MVP features available to their assigned roles. There is no subscription checkout, automatic renewal or automatic trial expiry. Cashiers record payments collected at the restaurant.
 
+## Ratings and public menus
+
+Use **Owner → Overview → Guest feedback and public QR** to review ratings, manage complaints and print a menu code. Set `APP_BASE_URL` to the externally reachable React origin before printing. In local development this is usually `http://localhost:5173` on the development machine. Use your public HTTPS origin for restaurant devices.
+
+| QR type | Where to put it | What guests can do |
+| --- | --- | --- |
+| Public menu at `/menu/:restaurantSlug` | Shop window, social profile or flyer | Browse, search and filter the menu. This link carries no ordering credential. |
+| Table QR | The assigned table | Start dining, place orders, request service and view the bill. |
+
+After payment the original guest tab offers five stars or Skip. A guest who submits a visit score can optionally rate each purchased dish once. The rating window ends at the earlier of 24 hours after settlement and 25 hours after the session started. Keep the same browser tab open after the table closes. Manual staff-only visits have no guest feedback credential.
+
+- **1–2 stars** open an owner complaint and trigger a live notification. The owner can acknowledge, investigate and resolve it.
+- **3 stars** enter the owner review list. **4–5 stars** count as positive experiences.
+- **Best Seller** marks up to three dishes by paid, served units in the trailing 30 days. **Top Rated** requires an average of at least 4 and at least five verified ratings by default. Owners can change the minimum count. Unrated dishes have no score.
+- **Google reviews** are optional and independent. Owners must check the Google Business Profile destination and confirm it before saving. The same link appears on paid digital receipts regardless of score or skipping. The app never submits reviews to Google.
+
+Apply migration `20261221090000_ratings` with the existing Prisma deployment flow before starting the updated API. Test with a fresh table session. See [rating contracts](docs/API.md#verified-feedback-and-public-catalog) and [device checks](docs/DEVICE_ACCEPTANCE.md).
+
 ## Frontend tour
 
 ### Guest experience
@@ -94,6 +112,7 @@ Stop Vite with Ctrl+C. Run `docker compose down` from the root to stop the API a
 
 | Area | Backend module | What it does |
 | --- | --- | --- |
+| Guest experience | `feedback` | Verifies settled visits, records scores, handles complaint transitions and supplies the public menu and owner QR. |
 | Pilot onboarding | `enquiry` | Saves consented demo requests, issues a reference and retries configured email notifications. |
 | Platform | `admin` | Provisions restaurants, tracks pilot status and audits activation and suspension. |
 | Access | `auth` | Verifies identities, refreshes sessions, checks roles and handles private password setup and recovery links. |

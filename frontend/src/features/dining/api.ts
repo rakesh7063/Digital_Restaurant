@@ -46,6 +46,7 @@ const order = ticket.extend({
   ]),
 });
 const bill = ticket.extend({
+  googleReviewUrl: z.string().optional(),
   createdAt: z.string().optional(),
   subtotal: money.optional(),
   discount: money.optional(),
@@ -53,7 +54,7 @@ const bill = ticket.extend({
   status: z.enum(['OPEN', 'PAID']),
   payment: z.object({ method: z.enum(['CASH', 'UPI', 'CARD']) }).nullable(),
 });
-const menu = z.object({
+export const menu = z.object({
   address: z.string().optional(),
   logoUrl: z.string().optional(),
   waterPrice: money.optional(),
@@ -71,6 +72,10 @@ const menu = z.object({
           price: money,
           available: z.boolean(),
           description: z.string().nullish(),
+          rating: z.number().nullish(),
+          ratingCount: z.number().optional(),
+          topRated: z.boolean().optional(),
+          bestSeller: z.boolean().optional(),
           dietary: z
             .enum(['UNKNOWN', 'VEGETARIAN', 'NON_VEGETARIAN'])
             .optional(),
@@ -94,7 +99,10 @@ const session = z.object({
   tableName: z.string(),
   restaurantName: z.string(),
 });
-const active = session.extend({ token: code });
+const active = session.extend({
+  token: code,
+  feedbackToken: z.string().optional(),
+});
 const visit = z.object({
   scope: uuid,
   code,

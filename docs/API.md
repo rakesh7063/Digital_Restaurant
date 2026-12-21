@@ -171,3 +171,22 @@ Omitted size selects the first size when present. Omitted extras select none. Ex
 - PUT /dining/cart/items/{id} accepts replaceLineId and the current cart quote to edit an existing variant. Pass its full quantity and all selected extras. The server checks the cart quote and recalculates prices. Matching variants merge up to 99 units. Already submitted orders retain their original prices and options.
 - GET /dining/orders contains the visit history. The displayed running subtotal excludes rejected orders, discounts and tax. The issued bill covers all served orders for that session, including charged water.
 - Restaurant settings migrate to Asia/Kolkata, including existing rows. The application displays local times and requests local=1 for sales summaries. Raw timestamps remain absolute instants and the unqualified legacy sales endpoint retains its UTC contract. The owner can edit address and time zone in Settings.
+
+## Verified feedback and public catalog
+
+Paths use the existing `/api/v1` prefix. No new service is required. The guest client keeps the separate feedback credential in session storage. Never log credentials or embed them in QR codes, query strings or downloadable receipts.
+
+| Method and path | Access and contract |
+| --- | --- |
+| POST /dining/sessions | A valid table QR now also returns `feedbackToken`, a signed JWT for audience `paid-feedback` bound to the tenant and table session. It expires 25 hours after start. |
+| GET /public/menu/:slug | Public read-only catalog for an enabled restaurant. Returns branding and categories. No seat, token, payment, bill or order details. No POST handler. A slug cannot replace a table code or dining credential. |
+| POST /feedback/receipt | JSON body `{token}`. Returns the matching paid bill number and amount, restaurant name, optional Google URL, submitted overall stars or null and remaining eligible dishes. Does not reactivate the table. |
+| POST /feedback/rating | `{token, stars}` with an integer from 1 through 5. Unique per verified payment. |
+| POST /feedback/dish | `{token, menuItemId, stars}` after the overall score. Unique per bill and menu item across sizes, order rounds and extras. Only served purchased items with a menu ID qualify. |
+| GET /feedback/dashboard | Restaurant owner only. Returns score distribution, low and neutral reviews, per-dish metrics, configuration and a public URL plus PNG data URI derived from APP_BASE_URL. |
+| PATCH /feedback/complaints/:billId | Owner only. Send `{status}` for each transition from OPEN to ACKNOWLEDGED to INVESTIGATING to RESOLVED. A missing, stale or cross-tenant transition returns 409. |
+| PATCH /feedback/settings | Owner only. Send `{minRatings, googleReviewUrl, verified:true}` with minimum 1–10000. Empty URL disables Google links. Supported HTTPS destinations are `g.page/r/<code>/review` and `search.google.com/local/writereview?placeid=<id>`. Verification combines server format checks and owner confirmation. Google account ownership is not checked externally. |
+
+Feedback POSTs require a valid token and a payment within 24 hours for the same tenant and session. Invalid credentials return 401, unavailable or unpaid bills 404, invalid inputs and ineligible dishes 400, duplicate ratings 409. The payment foreign key and tenant-scoped primary keys enforce uniqueness. Writes and audit events commit together. Scores 1–2 open a complaint and publish a payload-free `complaint` event to revalidated owner sockets in `/updates` after commit. Score 3 flags REVIEW and 4–5 record POSITIVE. Owners can reload complaints after a disconnect.
+
+Both catalogs expose `rating` (null if unrated), `ratingCount`, `topRated` and `bestSeller`. Averages include all verified dish scores. Top Rated requires a mean of 4 or higher and the configured count. Best sellers use the top three menu IDs by served quantity linked to payments in the last 30 × 24 hours, with menu ID breaking ties. Only the owner analytics response adds unit counts.

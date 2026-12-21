@@ -9,7 +9,12 @@ const Login = lazy(() => import('@/features/auth/Login'));
 import { MarketingLayout, Metadata } from '@/features/marketing/Layout';
 import { HomePage, Policy } from '@/features/marketing/Pages';
 const Demo = lazy(() => import('@/features/marketing/Demo'));
-import { GuestLayout } from '@/layouts/Public';
+const PublicMenu = lazy(() => import('@/features/dining/PublicMenu'));
+const ClosedVisit = lazy(() =>
+  import('@/features/dining/Feedback').then((m) => ({
+    default: m.ClosedVisit,
+  })),
+);
 const Dining = lazy(() => import('@/features/dining/Dining'));
 const Workspace = lazy(() => import('@/layouts/Workspace'));
 import { Notice, Loading } from '@/components/shared';
@@ -96,7 +101,8 @@ export function App() {
             <Route path="/privacy" element={<Policy privacy />} />
             <Route path="/terms" element={<Policy />} />
           </Route>
-          <Route path="/guest/rescan" element={<GuestLayout />} />
+          <Route path="/menu/:restaurantSlug" element={<PublicMenu />} />
+          <Route path="/guest/rescan" element={<ClosedVisit />} />
           {[
             '/api/v1/dining/scan',
             '/r/:slug/table/:token',

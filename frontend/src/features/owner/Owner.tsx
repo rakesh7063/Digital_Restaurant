@@ -1,3 +1,4 @@
+import { Experience } from './Experience';
 import { lazy, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Card } from '@/components/ui';
@@ -320,6 +321,21 @@ export default function Owner(props: Props) {
     case '/owner/settings':
       return props.owner ? <Settings {...props} /> : null;
     default:
-      return <Reports {...props} />;
+      return (
+        <div className="space-y-6">
+          {props.owner && props.path === '/owner/dashboard' && (
+            <a
+              href="#guest-feedback"
+              className="font-semibold text-accent underline"
+            >
+              Guest feedback and public QR
+            </a>
+          )}
+          <Reports {...props} />
+          {props.owner && props.path === '/owner/dashboard' && (
+            <Experience {...props} />
+          )}
+        </div>
+      );
   }
 }

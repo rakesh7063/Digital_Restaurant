@@ -1,3 +1,4 @@
+import { JwtService } from '@nestjs/jwt';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 import { Injectable, Inject, UnauthorizedException } from '@nestjs/common';
@@ -37,6 +38,7 @@ export type DiningContext = ReturnType<typeof sessionView>;
 @Injectable()
 export class TableService {
   constructor(
+    private jwt: JwtService,
     private repo: TableRepository,
     private events: EventEmitter2,
     @Inject('TABLE_BASE_URL') private base: string,
@@ -125,7 +127,16 @@ export class TableService {
       lifetimeMs,
       slug,
     );
-    return { ...sessionView(session), token, tokenType: 'Bearer' };
+    const feedbackToken = this.jwt.sign(
+      { tenant: session.table.restaurantId, sub: session.id },
+      { audience: 'paid-feedback', issuer: 'restaurant-api', expiresIn: '25h' },
+    );
+    return {
+      ...sessionView(session),
+      token,
+      feedbackToken,
+      tokenType: 'Bearer',
+    };
   }
   async resolve(token: string): Promise<DiningContext> {
     if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new UnauthorizedException();

@@ -104,6 +104,8 @@ export async function verifyDining(browser, base, seed, foreign, db) {
     where: { id: seed.restaurantId },
     data: {
       address: '17 Demo Street',
+      googleReviewUrl: 'https://g.page/r/DemoListing/review',
+      minRatings: 1,
       logoUrl: 'https://brand.invalid/logo.png',
     },
   });
@@ -491,6 +493,11 @@ export async function verifyDining(browser, base, seed, foreign, db) {
   await page.getByRole('button', { name: 'Download bill' }).click();
   const contents = await readFile(await (await billDownload).path(), 'utf8');
   expect(contents).toContain('Paid by UPI');
+  expect(contents).toContain('https://g.page/r/DemoListing/review');
+  await expect(page.getByText('Payment successful')).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'Review on Google' }),
+  ).toHaveAttribute('href', 'https://g.page/r/DemoListing/review');
   expect(contents).toContain('875.50');
   expect(contents).toContain('Garden 1');
   expect(contents).toContain('17 Demo Street');
@@ -513,6 +520,20 @@ export async function verifyDining(browser, base, seed, foreign, db) {
   await expect(
     waiter.getByRole('button', { name: /Garden 1.*Available/ }),
   ).toBeVisible();
+  await page.reload();
+  await page.waitForURL(base + '/guest/rescan');
+  await button('2 stars').click();
+  await button('Submit Rating').click();
+  await page
+    .getByRole('group', { name: /Rate Garden Pizza/ })
+    .getByRole('button', { name: '5 stars' })
+    .click();
+  await expect(
+    page.getByRole('group', { name: /Rate Garden Pizza/ }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('link', { name: 'Review on Google' }),
+  ).toHaveAttribute('href', 'https://g.page/r/DemoListing/review');
   await waiter.getByRole('button', { name: /Window 2.*Available/ }).click();
   await action('Start session').click();
   await waiter.getByRole('button', { name: /Window 2.*Occupied/ }).click();
