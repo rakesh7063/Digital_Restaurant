@@ -1,32 +1,159 @@
 # Digital Restaurant
 
-## Free restaurant pilot
+**A multi-tenant restaurant SaaS application for QR ordering, kitchen service and billing.**
 
-Select **Request Demo** on the home page. The team confirms fit and schedules onboarding manually. Enquiries do not create accounts. A platform administrator creates each restaurant and can suspend or restore access. Pilot restaurants use the full MVP through their assigned roles. There is no automatic expiry, renewal or subscription checkout.
+Guests scan a table QR code, choose dishes and follow their order on a phone. Waiters, kitchen staff and cashiers work from the same dining session. Owners can see what sold and what remains unpaid without collecting separate updates from each team.
 
-- [Single-host VPS setup and recovery](docs/VPS_PILOT.md)
-- [Pilot activation and release checks](docs/DEPLOYMENT.md#pilot-activation)
-- [Device and restaurant sign-off](docs/DEVICE_ACCEPTANCE.md)
+[Frontend tour](#frontend-tour) · [Quick start](#quick-start) · [Modules](#modules) · [System design](#system-design) · [Development and testing](#development-and-testing)
 
-One NestJS application with PostgreSQL 17 serves the diner and staff interfaces. Customers check in by QR, submit orders and follow kitchen progress. Staff manage tables, confirm orders, cook, serve, issue bills, record manual payments and review reports.
+## What the pilot delivers
 
-## Run with Docker Desktop and Node 24
-From the repository root, initialize a fresh checkout once. Skip the first command if .env already exists. It refuses to overwrite existing settings.
+The goal is to take a table from its first order to a paid bill with fewer missed requests and less re-entry. Each restaurant manages its own menu, tables, team and sales data.
+
+- **Guests** can order without creating an account, send a service request and check progress.
+- **Service teams** can confirm orders, coordinate preparation and serving, then issue a bill from served items.
+- **Owners** can change prices and availability, manage staff access and review paid sales separately from open bills.
+
+The **free pilot** is manually managed. Select **Request Demo** on the public website to submit an enquiry. A platform administrator creates the restaurant and controls activation and suspension. Pilot restaurants get the MVP features available to their assigned roles. There is no subscription checkout, automatic renewal or automatic trial expiry. Cashiers record payments collected at the restaurant.
+
+## Frontend tour
+
+### Guest experience
+
+| Choose a dish | Follow preparation | See when food is ready |
+| :---: | :---: | :---: |
+| ![Mobile pizza selection with dish options](docs/guest-pizza.png) | ![Guest order in preparation](docs/guest-preparing.png) | ![Ready order on the guest screen](docs/guest-ready.png) |
+
+### Restaurant workspaces
+
+| Dining room | Cashier counter |
+| :---: | :---: |
+| [![Staff table and service view](docs/floor.png)](docs/floor.png) | [![Cashier billing view](docs/counter.png)](docs/counter.png) |
+
+The React app routes staff to their permitted workspace after sign-in. The waiter view focuses on tables and incoming orders, the kitchen board on active tickets, and the owner dashboard on sales and restaurant setup. The screenshots illustrate the workflow. Layouts can differ between the React app and the older built-in clients.
+
+## Quick start
+
+Install **Git**, **Node.js 24 with npm**, and **Docker Desktop** or Docker Engine with Compose v2. Start Docker and leave ports 8080 and 5173 available.
+
+### 1. Start PostgreSQL and the API
+
+Run these commands in a fresh checkout. If you already have the repository, start in its root directory. Skip the initializer if `.env` exists. It generates local credentials and refuses to overwrite the file.
 
 ```sh
+git clone --branch main https://github.com/rakesh7063/Digital_Restaurant.git
+cd Digital_Restaurant
 node infrastructure/init-env.cjs
 docker compose up -d --build --wait
+docker compose ps
 ```
 
-Open [Swagger](http://localhost:8080/api/docs), [liveness](http://localhost:8080/api/v1/health/live) and [readiness](http://localhost:8080/api/v1/health/ready). Compose applies pending migrations before listening. Stop with `docker compose down`. The database volume persists.
+The API applies pending Prisma migrations before it starts listening. Check [readiness](http://localhost:8080/api/v1/health/ready), [liveness](http://localhost:8080/api/v1/health/live) or [Swagger](http://localhost:8080/api/docs).
 
-## Try the complete workflow
-Open the [staff workspace](http://localhost:8080/staff). For a new fictional restaurant, run `docker compose exec -T api node dist/database/demo.js` once. The terminal prints generated credentials and a customer URL. Use the owner account for all operational views or separate logins per role. See the [demo guide](docs/DEMO_GUIDE.md).
+### 2. Create a local demo restaurant
 
-[Staff preview](docs/floor.png) · [Guest tracking](docs/customer-order.png) · [Counter](docs/counter.png)
+```sh
+docker compose exec -T api node dist/database/demo.js
+```
 
-## Local backend development
-Use a separate development project with the generated root .env. Stop any other API on 8080 first. This override publishes PostgreSQL on loopback only.
+Save the printed `accounts` and `menu` URL privately. Each run creates a new fictional restaurant and random passwords. Reuse your first set of accounts across restarts. To test platform administration separately, run `docker compose exec -T api node dist/database/demo.js --platform`. Both commands are for development and tests only.
+
+### 3. Start the React frontend
+
+From the repository root in a second terminal, run the following commands. Keep this terminal running.
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+| Open | How to use it |
+| --- | --- |
+| [Public website](http://localhost:5173/) | Explore the product and the demo enquiry form. |
+| [Staff sign-in](http://localhost:5173/login) | Enter a generated email and password. Start with the restaurant owner. |
+| Guest menu | In the printed `menu` URL, replace only `http://localhost:8080` with `http://localhost:5173`. Keep the complete `/api/v1/dining/scan#…` suffix. |
+| [Built-in staff console](http://localhost:8080/staff) | Use the older client served directly by NestJS when Vite is stopped. |
+
+Vite proxies API and Socket.IO traffic to port 8080. For QR links generated for the React app, set `APP_BASE_URL=http://localhost:5173` in the root `.env` and recreate the API with `docker compose up -d --no-deps --wait api`. A phone treats localhost as the phone itself. See the [device checklist](docs/DEVICE_ACCEPTANCE.md) before a restaurant demo.
+
+### 4. Walk a table through service
+
+Use separate browser profiles for the guest and staff to keep sign-ins independent.
+
+1. **Guest** — Open the menu link, start dining, add a dish and submit the order.
+2. **Waiter** — Open **Orders**, check the selection and confirm it.
+3. **Kitchen** — Start preparation and mark the ticket ready. Enable audio in the browser if you want sound alerts.
+4. **Waiter** — Mark the food served. Try a second order before requesting the bill.
+5. **Cashier** — Issue the bill, check the served items, record the payment method and print the receipt.
+6. **Owner** — Check the sales report against the payment and confirm the table is available for the next party.
+
+Stop Vite with Ctrl+C. Run `docker compose down` from the root to stop the API and database. The named PostgreSQL volume persists. On the next start, repeat the Compose startup and `npm run dev`. Rebuild the API after backend changes to avoid serving an older API to the new UI.
+
+## Modules
+
+| Area | Backend module | What it does |
+| --- | --- | --- |
+| Pilot onboarding | `enquiry` | Saves consented demo requests, issues a reference and retries configured email notifications. |
+| Platform | `admin` | Provisions restaurants, tracks pilot status and audits activation and suspension. |
+| Access | `auth` | Verifies identities, refreshes sessions, checks roles and handles private password setup and recovery links. |
+| Restaurant setup | `restaurant` | Stores the business profile, time zone and billing rates. |
+| Team | `staff` | Manages staff profiles, role assignments and active access. |
+| Menu | `menu` | Manages categories, dishes, pricing, dietary labels, availability, sizes and extras. |
+| Dining room | `table` | Manages tables, QR codes and dining session boundaries. |
+| Guest cart | `dining` | Resolves the QR context, updates the cart and calculates the current quote. |
+| Orders | `order` | Handles guest and staff orders, confirmation, rejection, serving and safe retries. |
+| Kitchen | `kitchen` | Creates tickets and tracks preparation and ready times. |
+| Service | `notification` | Routes waiter calls, bill requests and order updates to the relevant users. |
+| Counter | `billing` | Builds an itemized bill from served lines with applicable tax and discounts. |
+| Payments | `payment` | Records cash, UPI or card payments and settles the bill. |
+| Management | `reporting` | Shows sales, payment methods, popular dishes, open balances and order history. |
+| Operations | `health` | Exposes liveness and readiness endpoints for service checks. |
+
+## Tech stack
+
+| Layer | Technology |
+| --- | --- |
+| Web UI | React 19, TypeScript, Vite, Tailwind CSS, React Router, Lucide and Recharts |
+| Data and forms | TanStack Query, Zustand, React Hook Form and Zod |
+| Application | Node.js 24, NestJS, TypeScript, REST, Swagger and Socket.IO |
+| Storage | PostgreSQL 17, Prisma ORM and versioned SQL migrations |
+| Verification | Jest, Supertest, Vitest, Testing Library, Playwright and GitHub Actions |
+| Deployment | Docker Compose, Nginx for the release frontend and reverse proxy, optional SMTP |
+
+## System design
+
+The backend is a **modular monolith**. One NestJS process hosts the business modules. They share PostgreSQL and coordinate changes within database transactions.
+
+```mermaid
+flowchart LR
+  Guest[Guest phone] --> Web[React web app]
+  Team[Restaurant staff and owners] --> Web
+  Admin[Platform administrator] --> Web
+  Web -->|REST and Socket.IO| Proxy[Vite locally or Nginx in release]
+  Proxy --> API
+  subgraph API[NestJS application]
+    Access[Authentication and tenant checks] --> Service[Tables, menu and orders]
+    Access --> Management[Administration and reporting]
+    Service --> Kitchen[Kitchen and notifications]
+    Service --> Counter[Billing and payment]
+  end
+  API -->|Prisma| DB[(PostgreSQL)]
+  API -->|Invitations, recovery and enquiries| Mail[SMTP]
+```
+
+- **Tenant boundaries** — The server derives restaurant access from verified staff or dining sessions. Restaurant-scoped queries and composite keys keep business records associated with their tenant.
+- **Order accuracy** — The API calculates prices using decimal amounts. Checkout retries reuse the request ID and quote to prevent duplicate orders after a lost response.
+- **Live service** — The server dispatches events after a transaction commits. Clients refresh through REST and can poll when the socket disconnects.
+- **Billing accuracy** — Bills retain the served line prices. Reports distinguish when orders were placed from when payments were recorded.
+
+Read the [high-level design](docs/HLD.md), [module boundaries](docs/MODULES.md), [database model](docs/DATABASE.md) and [API reference](docs/API.md).
+
+## Development and testing
+
+### Run NestJS on the host
+
+This is an alternative to the containerized API. Stop any other API on port 8080 first. From the repository root, use the local `.env` created above. The development override publishes PostgreSQL only on `127.0.0.1:55438`.
 
 ```sh
 docker compose -p restaurantdev -f docker-compose.yml -f infrastructure/dev.yml up -d --wait db
@@ -37,12 +164,26 @@ node --env-file=../.env node_modules/prisma/build/index.js migrate deploy
 npm run build
 npm run lint
 npm test
-node --env-file=../.env node_modules/jest/bin/jest.js --runInBand --testRegex=integration.ts$
 npm run dev
 ```
 
-To run the browser test after building, use a migrated test database and set NODE_ENV=test. Run `node --env-file=../.env test/service.browser.mjs` from backend. It uses a locally installed Edge browser by default. Set BROWSER_CHANNEL=chrome to use Chrome. The test creates and removes its own fictional tenant.
+### Verify changes
 
-Use npm.cmd where PowerShell blocks npm.ps1. With DATABASE_URL already exported, use npm run migrate and npm run test:integration. Node inherits exported values before reading env files. Verify the database target before running migrations or tests.
+Use a dedicated local test database. Check `DATABASE_URL` before migrating or running tests. Exported environment variables take precedence over env files. Never run fixtures against a pilot or production database.
 
-See [progress](PROGRESS.md), [design](docs/HLD.md), [deployment](docs/DEPLOYMENT.md), [demo](docs/DEMO_GUIDE.md) and [roadmap](docs/ROADMAP.md).
+| Directory | Checks |
+| --- | --- |
+| `backend/` | With the test database URL exported, run `npm run migrate` and `npm run test:integration`. |
+| `frontend/` | Run `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`. |
+| Browser workflow | Build both projects first. Set `NODE_ENV=test` and the test database URL. Run `npm run test:e2e` in `frontend/` and `node --env-file=../.env test/service.browser.mjs` in `backend/`. Use Edge or set `BROWSER_CHANNEL=chrome`. |
+
+On Windows, use `npm.cmd` if PowerShell blocks `npm.ps1`. See the [verification workflow](.github/workflows/ci.yml) for the full sequence.
+
+## Pilot operations
+
+Keep credentials in server environment variables. Never commit `.env`, paste generated credentials into issues or put secrets in `VITE_*` variables. Configure `SMTP_URL` and `SMTP_FROM` for invitation and recovery emails. Set `DEMO_NOTIFY_TO` for enquiry notifications. A saved enquiry confirms storage only. Verify delivery separately.
+
+- [Demo walkthrough](docs/DEMO_GUIDE.md) · [Frontend development](frontend/README.md)
+- [VPS setup and recovery](docs/VPS_PILOT.md) · [Deployment and pilot activation](docs/DEPLOYMENT.md#pilot-activation)
+- [Security](docs/SECURITY.md) · [Physical device acceptance](docs/DEVICE_ACCEPTANCE.md)
+- [Project progress](PROGRESS.md) · [Roadmap](docs/ROADMAP.md)
