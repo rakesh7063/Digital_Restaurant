@@ -674,6 +674,28 @@ export async function verifyDining(browser, base, seed, foreign, db) {
   ]);
   await waiter.close();
   await verifyOwner(browser, base, credentials, errors);
+  const importedMenu = await browser.newPage({
+    viewport: { width: 360, height: 800 },
+  });
+  const localRestaurant = await db.restaurant.findUniqueOrThrow({
+    where: { id: seed.restaurantId },
+    select: { slug: true },
+  });
+  await importedMenu.goto(base + '/menu/' + localRestaurant.slug);
+  await expect(
+    importedMenu.getByText('Mint Lime Soda', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    importedMenu.getByRole('button', { name: /^Add|Start dining|Place order/ }),
+  ).toHaveCount(0);
+  await importedMenu.goto(scan);
+  await expect(
+    importedMenu.getByText('Mint Lime Soda', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    importedMenu.getByRole('button', { name: 'Start dining' }),
+  ).toBeVisible();
+  await importedMenu.close();
   console.log(
     'Waiter dashboard, real-time service, session, manual order, reject and role restrictions passed',
   );

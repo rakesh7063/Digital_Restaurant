@@ -1,3 +1,4 @@
+import { BulkMenu } from './BulkMenu';
 import { Options, optionValues } from './Options';
 import { Dietary, choices } from '@/components/Dietary';
 import { useState } from 'react';
@@ -16,7 +17,7 @@ import {
   value,
   urlProps,
 } from './shared';
-export function Menu({ scope }: Props) {
+export function Menu({ scope, owner }: Props) {
   const q = useQuery({ queryKey: [...scope, 'inventory'], queryFn: inventory });
   const [dishName, setDishName] = useState('');
   const [category, set] = useState('');
@@ -61,6 +62,9 @@ export function Menu({ scope }: Props) {
           Add dish
         </Button>
       </div>
+      {owner && (
+        <BulkMenu scope={scope} categories={categories} dishes={dishes} />
+      )}
       {!editor && action.feedback}
       <div className="grid items-start gap-4 xl:grid-cols-[12rem_minmax(0,1fr)]">
         <Card className="flex flex-wrap gap-1 p-3 xl:flex-col">
@@ -114,6 +118,9 @@ export function Menu({ scope }: Props) {
                 <p className="text-sm text-muted">
                   {categories.find((c) => c.id === d.categoryId)?.name} ·{' '}
                   {inr(d.price)}
+                  {d.preparationMinutes != null &&
+                    ' · ' + d.preparationMinutes + ' min'}
+                  {d.displayOrder && ' · Order ' + d.displayOrder}
                 </p>
               </div>
               <Button

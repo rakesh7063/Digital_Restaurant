@@ -20,6 +20,10 @@ function itemView(row: Awaited<ReturnType<MenuRepository['item']>>) {
     name,
     categoryId,
     description,
+    ...(row.preparationMinutes != null
+      ? { preparationMinutes: row.preparationMinutes }
+      : {}),
+    ...(row.displayOrder ? { displayOrder: row.displayOrder } : {}),
     ...(Array.isArray(row.sizes) && row.sizes.length
       ? { sizes: row.sizes }
       : {}),

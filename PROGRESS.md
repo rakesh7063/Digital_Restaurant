@@ -334,3 +334,16 @@ The placement-only CSV excluded earlier orders paid today. Paid dishes now defau
 - Updated the homepage with two locally served, generated WebP images, a four-stage sample order, animated transitions, the original product screenshots and free pilot invitation. The interactive sample creates no orders.
 - PASSED locally — Frontend lint, type checking, production build, 79 unit tests and full React Playwright suite using disposable PostgreSQL and a test inbox. Marketing checks covered demo progression, replay, navigation and enquiry submission at 360, 768 and 1440 px. Verified no horizontal overflow at 320, 360, 768, 1024 and 1440 px and checked reduced motion in Edge.
 - Both local previews served the current build. Nonblocking bundle size and transient proxy warnings remain. No backend changes or remote deployment. Physical device review remains manual.
+
+## 2026-12-22 — Pilot menu workbooks
+
+- **PASSED** Owner-only Excel template, import preview, downloadable row errors, separate missing-category approval, confirmation, completion counts and category or full exports in batches of 500. Stable tenant codes update dishes in place. The menu catalog honors display order. Documented in README and docs/API.md.
+- **PASSED** Node 24 backend clean install, Prisma generation and migration status, build, lint with type checking, 18 unit tests, 64 integration tests against disposable PostgreSQL, and the backend browser suite. Tests cover file limits, invalid prices, duplicate codes and names, formula handling, scope, modified files, stale previews, concurrent confirmations, rollback and preservation of customization. A 500-dish workbook imported and exported with unchanged rows on re-preview. Production dependency audit reported zero vulnerabilities.
+- **PASSED** Frontend lint, type checking, 81 unit tests, production build and Playwright with isolated SMTP. Owner template download, actual upload, category approval, selected export and re-import passed. Both table and read-only public QR menus displayed the imported dish. Vite reported a bundle-size warning and intermittent WebSocket resets during browser testing. Reconnect assertions passed.
+- **PASSED** Local Docker HTTPS rehearsal including PostgreSQL migrations, all-role Playwright, disabled SMTP, WebSocket upgrade and log checks. Temporary services stopped. Local demo API rebuilt, all 18 migrations current, API and database healthy. Independent openpyxl save and read-back retained both sample rows.
+- **BLOCKED** GitHub Actions for these changes requires a push. The user requested local changes only. No remote branch or deployment was changed.
+- **MANUAL VERIFICATION REQUIRED** Check dropdowns and save an edited workbook in the restaurant's spreadsheet application before its first live import.
+
+## 2026-12-22 — Sample Menu compatibility
+
+PASSED. Accepted Sample Menu, reordered headers, INR and preparation aliases. Ignore conditional formatting rules while rejecting formula cells and ambiguous headings. The original TadkaTap workbook returned 18 valid rows and zero errors in an isolated authenticated preview. No import was confirmed. Backend build, lint, 19 unit tests and 64 integration tests passed. Local Docker API rebuilt and healthy. No remote deployment.

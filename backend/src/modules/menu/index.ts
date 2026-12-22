@@ -1,3 +1,4 @@
+import { BulkMenu } from './bulk';
 import {
   Controller,
   Module,
@@ -87,7 +88,7 @@ class MenuController {
 }
 @Module({
   imports: [DatabaseModule],
-  controllers: [MenuController],
+  controllers: [MenuController, BulkMenu],
   providers: [MenuService, MenuRepository],
   exports: [MenuService],
 })

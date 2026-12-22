@@ -1,3 +1,6 @@
+import { workbook, samples } from '../src/modules/menu/workbook';
+import { readWorkbook } from '../src/modules/menu/read-workbook';
+import { Prisma } from '@prisma/client';
 import { inbox } from './inbox';
 let mail: Awaited<ReturnType<typeof inbox>>;
 import { INestApplication } from '@nestjs/common';
@@ -399,3 +402,182 @@ test('a password change between verification and session creation rejects the st
     ),
   ).rejects.toMatchObject({ status: 401 });
 });
+
+const previewFile = (file: Buffer, who = owner) =>
+  as(who).post('menu/excel/preview').attach('file', file, 'menu.xlsx');
+const approve = (file: Buffer, token: string, who = owner, create = true) =>
+  as(who)
+    .post('menu/excel/confirm')
+    .field('confirmed', 'true')
+    .field('token', token)
+    .field('createCategories', String(create))
+    .attach('file', file, 'menu.xlsx');
+test('Excel validates rows, duplicates, file types and role access without writing', async () => {
+  const file = await workbook([
+    ['A', 'Dessert', 'Sweet', '', -5, 'VEG', 'Y', 'http://insecure', -1, 0],
+    ['a', 'dessert', 'Sweet', '', 1.234, 'UNKNOWN', 'YES', '', 2, 2],
+  ]);
+  const { body } = await previewFile(file).expect(201);
+  expect(body.token).toBeNull();
+  expect(body.rows.map((r: { status: string }) => r.status)).toEqual([
+    'invalid',
+    'invalid',
+  ]);
+  for (const error of [
+    'Duplicate item code',
+    'Duplicate dish',
+    'Price',
+    'Dietary',
+    'Available',
+    'Image URL',
+    'Preparation',
+  ])
+    expect(body.rows[0].errors.join(' ')).toContain(error);
+  expect(body.rows[1].line).toBe(3);
+  await previewFile(file, manager).expect(403);
+  await as(waiter).get('menu/excel/template').expect(403);
+  await previewFile(Buffer.from('invalid')).expect(400);
+  await as(owner)
+    .post('menu/excel/preview')
+    .attach('file', file, 'menu.xlsm')
+    .expect(400);
+  await previewFile(Buffer.alloc(2100000)).expect(413);
+});
+test('Excel confirmation is tenant bound, atomic, replay safe and round trips by stable code', async () => {
+  const file = await workbook(samples);
+  const { body } = await previewFile(file).expect(201);
+  expect(body.missing).toContain('Breakfast');
+  const { token } = body;
+  const where = { restaurantId: a, itemCode: 'BRK-01' };
+  await approve(file, token, foreign).expect(403);
+  await approve(await workbook([samples[0]]), token).expect(403);
+  await approve(file, token, owner, false).expect(400);
+  expect(await db.menuItem.count({ where })).toBe(0);
+  const transaction = db.$transaction.bind(db);
+  const failCommit = jest
+    .spyOn(db, '$transaction')
+    .mockImplementationOnce((work) =>
+      transaction(async (tx: Prisma.TransactionClient) => {
+        await work(tx);
+        throw new Error('Simulate commit failure');
+      }),
+    );
+  try {
+    await approve(file, token).expect(500);
+  } finally {
+    failCommit.mockRestore();
+  }
+  expect(await db.menuItem.count({ where })).toBe(0);
+  expect(
+    await db.menuCategory.count({
+      where: { restaurantId: a, name: 'Breakfast' },
+    }),
+  ).toBe(0);
+  const results = await Promise.all([
+    approve(file, token),
+    approve(file, token),
+  ]);
+  expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+  await approve(file, token).expect(409);
+  const original = await db.menuItem.findFirstOrThrow({ where });
+  const extras = [{ name: 'Onion', price: '10.00' }];
+  await db.menuItem.updateMany({ where, data: { extras } });
+  const changed = await workbook([
+    ['BRK-01', 'Breakfast', 'Dosa', '=1+1', 100, 'VEGETARIAN', 'NO', '', 9, 3],
+  ]);
+  const update = await previewFile(changed).expect(201);
+  expect(update.body.rows[0].status).toBe('update');
+  await approve(changed, update.body.token).expect(201);
+  const dish = await db.menuItem.findFirstOrThrow({ where });
+  expect(dish).toMatchObject({
+    id: original.id,
+    extras,
+    name: 'Dosa',
+    displayOrder: 3,
+    preparationMinutes: 9,
+    available: false,
+  });
+  expect(dish.price.toFixed(2)).toBe('100.00');
+  expect(
+    await db.auditLog.count({
+      where: {
+        restaurantId: a,
+        resourceId: dish.id,
+        action: 'MENU_ITEM_UPDATED',
+      },
+    }),
+  ).toBe(1);
+  const selection = { categoryIds: [dish.categoryId] };
+  await as(foreign).post('menu/excel/export').send(selection).expect(400);
+  const result = await as(owner)
+    .post('menu/excel/export')
+    .send(selection)
+    .buffer(true)
+    .parse((res, done) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk) => chunks.push(chunk));
+      res.on('end', () => done(null, Buffer.concat(chunks)));
+    })
+    .expect(201);
+  const exported = await readWorkbook(result.body);
+  expect(exported).toHaveLength(1);
+  expect(exported[0].values[3]).toBe('=1+1');
+  const repeat = await previewFile(result.body).expect(201);
+  expect(repeat.body.rows[0].status).toBe('unchanged');
+  expect(repeat.body.token).toBeNull();
+});
+
+test('500-row file rejects stale previews and preserves another restaurant with the same code', async () => {
+  const rows = Array.from({ length: 500 }, (_, i) => [
+    i === 0 ? 'BRK-01' : 'TEA-' + i,
+    'Pilot teas',
+    'Tea ' + i,
+    '',
+    25.5,
+    'VEGETARIAN',
+    'YES',
+    '',
+    3,
+    i,
+  ]);
+  const file = await workbook(rows);
+  const stale = await previewFile(file, foreign).expect(201);
+  expect(stale.body.rows).toHaveLength(500);
+  expect(stale.body.rows[0].status).toBe('new');
+  await category(foreign);
+  await approve(file, stale.body.token, foreign).expect(409);
+  const current = await previewFile(file, foreign).expect(201);
+  const created = await approve(file, current.body.token, foreign).expect(201);
+  expect(created.body).toMatchObject({
+    created: 500,
+    categories: 1,
+    updated: 0,
+  });
+  expect(
+    await db.menuItem.count({
+      where: { restaurantId: b, category: { name: 'Pilot teas' } },
+    }),
+  ).toBe(500);
+  expect(
+    await db.menuItem.count({
+      where: { restaurantId: a, category: { name: 'Pilot teas' } },
+    }),
+  ).toBe(0);
+  const exportAll = await as(foreign)
+    .post('menu/excel/export')
+    .send({ categoryIds: [] })
+    .buffer(true)
+    .parse((res, done) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk) => chunks.push(chunk));
+      res.on('end', () => done(null, Buffer.concat(chunks)));
+    })
+    .expect(201);
+  const preview = await previewFile(exportAll.body, foreign).expect(201);
+  expect(preview.body.rows).toHaveLength(500);
+  expect(
+    preview.body.rows.every(
+      (r: { status: string }) => r.status === 'unchanged',
+    ),
+  ).toBe(true);
+}, 30000);

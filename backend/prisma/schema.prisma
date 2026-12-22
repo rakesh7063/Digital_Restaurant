@@ -136,6 +136,11 @@ model MenuCategory {
 }
 
 model MenuItem {
+  itemCode String @default(dbgenerated("upper((gen_random_uuid())::text)")) @db.VarChar(64)
+  preparationMinutes Int?
+  displayOrder Int @default(0)
+  @@unique([restaurantId, itemCode])
+  @@index([restaurantId,categoryId,displayOrder])
   ratings DishRating[]
   sizes Json @default("[]")
   extras Json @default("[]")

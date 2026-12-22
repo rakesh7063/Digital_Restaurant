@@ -192,3 +192,30 @@ Paths use the existing `/api/v1` prefix. No new service is required. The guest c
 Feedback POSTs require a valid token and a payment within 24 hours for the same tenant and session. Invalid credentials return 401, unavailable or unpaid bills 404, invalid inputs and ineligible dishes 400, duplicate ratings 409. The payment foreign key and tenant-scoped primary keys enforce uniqueness. Writes and audit events commit together. Scores 1–2 open a complaint and publish a payload-free `complaint` event to revalidated owner sockets in `/updates` after commit. Score 3 flags REVIEW and 4–5 record POSITIVE. Owners can reload complaints after a disconnect.
 
 Both catalogs expose `rating` (null if unrated), `ratingCount`, `topRated` and `bestSeller`. Averages include all verified dish scores. Top Rated requires a mean of 4 or higher and the configured count. Best sellers use the top three menu IDs by served quantity linked to payments in the last 30 × 24 hours, with menu ID breaking ties. Only the owner analytics response adds unit counts.
+
+## Menu workbooks
+
+All paths below use the `/api/v1` prefix, a bearer token and a verified restaurant owner. The authenticated tenant determines the scope. A workbook never supplies a tenant ID.
+
+| Method | Path | Request and result |
+| --- | --- | --- |
+| GET | `/menu/excel/template` | XLSX attachment with Menu and Instructions sheets, sample dishes and validation lists. |
+| POST | `/menu/excel/export` | JSON `{"categoryIds":[],"batch":0}`. Empty selects all categories. Optional zero-based batch selects up to 500 dishes. Returns XLSX. |
+| POST | `/menu/excel/preview` | Multipart `file`. Returns `rows` with Excel line number, item fields, status (new, update, invalid or unchanged) and errors, plus `missing` category names and `token`. Invalid or unchanged-only previews have a null token. No database writes. |
+| POST | `/menu/excel/confirm` | Multipart original `file`, signed `token`, `confirmed=true` and `createCategories=true` or `false`. Returns counts for `created`, `updated`, `unchanged` and `categories`. |
+
+Use one Menu or Sample Menu sheet. Row 1 accepts the ten template headings in any order, ignoring case and extra spaces. Price (INR) and Preparation Time (min) are accepted aliases. Keep data in rows 2–501 and no additional worksheets beyond the optional Instructions sheet. The upload limit is 2 MiB, 64 archive entries and 12 MiB expanded. Use plain cell values. Macros, cell formulas, encrypted files and embedded files are unsupported. Workbook exports store strings as text even when they begin with a formula character.
+
+| Column | Value |
+| --- | --- |
+| Item code | Required. 1–64 ASCII letters, digits, dots, underscores or hyphens. Start with a letter or digit. Codes normalize to uppercase and are unique within the restaurant. |
+| Category / Dish name | Both required, 1–100 characters each. Matching ignores case and surrounding spaces. Duplicate dish names within a category and ambiguous categories fail validation. |
+| Description | Optional, up to 500 characters. |
+| Price | Required INR amount from 0.01 to 9999999999.99, at most two fractional digits. |
+| Dietary | VEGETARIAN, NON_VEGETARIAN or UNKNOWN. |
+| Available | YES or NO. |
+| Image URL | Optional HTTPS URL, maximum 2048 characters. |
+| Preparation minutes | Optional integer from 0 to 1440. |
+| Display order | Optional integer from 0 to 999999. Blank means 0. |
+
+The 15-minute token binds the owner, restaurant, workbook digest and menu revision. Confirmation repeats parsing and validation, locks the restaurant and existing menu records, and writes the full change set in one transaction. Omitted items are retained. The import records MENU_IMPORTED with the unique preview ID, MENU_CATEGORY_IMPORTED for new categories and MENU_ITEM_IMPORTED or MENU_ITEM_UPDATED with each affected dish ID. Replays and stale snapshots return 409. Invalid file or missing approval returns 400, access or token mismatch returns 403, and oversized uploads return 413. Re-export before retrying a stale change.

@@ -67,6 +67,17 @@ To offer Google reviews, sign into the Google Business Profile for the correct l
 
 The React app routes staff to their permitted workspace after sign-in. The waiter view focuses on tables and incoming orders, the kitchen board on active tickets, and the owner dashboard on sales and restaurant setup. The screenshots illustrate the workflow. Layouts can differ between the React app and the older built-in clients.
 
+## Bulk menu changes in Excel
+
+Sign in as the restaurant owner and open **Menu**. Managers retain the existing single-dish tools.
+
+1. Choose **Download Template** for a new menu. Read **Instructions** and replace the sample dishes. The older **Sample Menu** sheet also works with its original column order. For an existing menu, choose **Export Excel** and optionally select categories. Each download holds up to 500 dishes. For larger menus download every batch before editing.
+2. Keep existing item codes intact. For a new dish, assign a unique code such as `DOSA-01`. A code identifies the same dish even after a rename, price change or move. Never reuse a code for another dish.
+3. Choose **Import Excel** and preview a plain `.xlsx` file up to 2 MiB. Check new, updated and unchanged rows. Download the error report and correct every invalid row before proceeding.
+4. Review the changes, approve any missing categories and confirm within 15 minutes. If the menu has changed, export again before retrying. Check the completion counts and scan the menu QR.
+
+Blank optional fields clear saved values. Absent dishes, customization options, order history and ratings stay intact. Availability controls ordering. Lower display numbers appear first within each category. Existing dishes receive stable codes when the migration runs. Apply `npm run migrate` in `backend` before starting the new API. See the [Excel API](docs/API.md#menu-workbooks) for fields, limits and audit records.
+
 ## Quick start
 
 Install **Git**, **Node.js 24 with npm**, and **Docker Desktop** or Docker Engine with Compose v2. Start Docker and leave ports 8080 and 5173 available.

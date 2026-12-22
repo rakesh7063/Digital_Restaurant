@@ -101,3 +101,14 @@ it('accepts LAN and loopback QR previews without retaining the raw link', () => 
     false,
   );
 });
+
+it.each([true, false])(
+  'limits Excel tools to owners (owner %s)',
+  async (owner) => {
+    vi.mocked(staff).mockResolvedValue({ items: [], hasMore: false });
+    mount(owner, '/owner/menu');
+    await screen.findByText('Add dish');
+    for (const name of ['Import Excel', 'Export Excel', 'Download Template'])
+      expect(Boolean(screen.queryByRole('button', { name }))).toBe(owner);
+  },
+);

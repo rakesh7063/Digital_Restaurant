@@ -101,18 +101,24 @@ export async function request<T>(
 ) {
   const headers = new Headers();
   if (access) headers.set('Authorization', 'Bearer ' + access);
-  if (body) headers.set('Content-Type', 'application/json');
+  const excel = path.startsWith('menu/excel/');
+  if (body && !(body instanceof FormData))
+    headers.set('Content-Type', 'application/json');
   const response = await fetch('/api/v1/' + path, {
     method,
     headers,
     cache: 'no-store',
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(15000),
+    body: body instanceof FormData ? body : JSON.stringify(body),
+    signal: AbortSignal.timeout(excel ? 45000 : 15000),
   }).catch(() => {
     throw new ApiError(0);
   });
   if (!response.ok) {
     const error = new ApiError(response.status);
+    if (excel && [400, 403, 409, 413].includes(response.status)) {
+      const detail = await response.json().catch(() => null);
+      if (typeof detail?.message === 'string') error.message = detail.message;
+    }
     if (path === 'admin/restaurants' && method === 'POST') {
       const data = await response.json().catch(() => null);
       if (
@@ -129,10 +135,17 @@ export async function request<T>(
   const result = schema.safeParse(
     response.status === 204
       ? undefined
-      : path.endsWith('/qr.png') &&
-          response.headers.get('content-type')?.startsWith('image/png')
+      : excel &&
+          response.headers
+            .get('content-type')
+            ?.startsWith(
+              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            )
         ? await response.blob()
-        : await response.json().catch(() => null),
+        : path.endsWith('/qr.png') &&
+            response.headers.get('content-type')?.startsWith('image/png')
+          ? await response.blob()
+          : await response.json().catch(() => null),
   );
   if (!result.success) throw new ApiError(502);
   return result.data;

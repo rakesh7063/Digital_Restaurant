@@ -15,6 +15,8 @@ const item = {
   dietary: true,
   imageUrl: true,
   description: true,
+  preparationMinutes: true,
+  displayOrder: true,
 };
 const key = (restaurantId: string, id: string) => ({
   restaurantId_id: { restaurantId, id },
@@ -29,7 +31,11 @@ export class MenuRepository {
       orderBy,
       select: {
         ...category,
-        items: { where: { restaurantId }, orderBy, select: item },
+        items: {
+          where: { restaurantId },
+          orderBy: [{ displayOrder: 'asc' }, ...orderBy],
+          select: item,
+        },
       },
     });
   }
@@ -83,7 +89,7 @@ export class MenuRepository {
   items(restaurantId: string, q: ItemQuery) {
     return this.db.menuItem.findMany({
       where: { restaurantId, categoryId: q.categoryId },
-      orderBy,
+      orderBy: [{ displayOrder: 'asc' }, ...orderBy],
       select: item,
       ...windowFor(q),
     });

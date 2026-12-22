@@ -165,6 +165,44 @@ export async function verifyOwner(browser, base, credentials, errors) {
   await field('Find dishes').fill('Ginger');
   await btn('Make available').waitFor();
   await fits('menu');
+  const template = p.waitForEvent('download');
+  await btn('Download Template').click();
+  const xlsx = await template;
+  expect(xlsx.suggestedFilename()).toBe('menu-template.xlsx');
+  async function previewMenu(download) {
+    await btn('Import Excel').click();
+    await field('Menu workbook').setInputFiles({
+      name: download.suggestedFilename(),
+      mimeType:
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer: await readFile(await download.path()),
+    });
+    await btn('Preview import').click();
+    await expect(dialog).toHaveAccessibleName('Import preview');
+  }
+  await previewMenu(xlsx);
+  await expect(dialog).toContainText('Ghee Roast Dosa');
+  await btn('Review changes').click();
+  await expect(btn('Confirm import')).toBeDisabled();
+  await dialog
+    .getByRole('checkbox', { name: /Create missing categories/ })
+    .check();
+  await btn('Confirm import').click();
+  await expect(dialog).toContainText('2 dishes created');
+  await btn('Done').click();
+  await field('Find dishes').fill('Mint Lime Soda');
+  await expect(btn('Edit Mint Lime Soda')).toBeVisible();
+  await btn('Export Excel').click();
+  await dialog.getByRole('checkbox', { name: 'Coolers' }).check();
+  await expect(dialog).toContainText('1 dish selected');
+  const exportedMenu = p.waitForEvent('download');
+  await btn('Download Excel').click();
+  await btn('Cancel').click();
+  await previewMenu(await exportedMenu);
+  await expect(dialog).toContainText('All dishes are unchanged.');
+  await expect(dialog).toContainText('Mint Lime Soda');
+  await expect(dialog).not.toContainText('Ghee Roast Dosa');
+  await btn('Cancel').click();
   await link('Tables & QR');
   await btn('Add table').click();
   await field('Table name').fill('Roof');

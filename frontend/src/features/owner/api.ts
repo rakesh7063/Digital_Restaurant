@@ -6,6 +6,8 @@ const str = z.string(),
   money = str.regex(/^\d+\.\d{2}$/);
 const category = z.object({ id: z.uuid(), name: str });
 const dish = category.extend({
+  preparationMinutes: z.number().optional(),
+  displayOrder: z.number().optional(),
   categoryId: z.uuid(),
   price: money,
   available: z.boolean(),
