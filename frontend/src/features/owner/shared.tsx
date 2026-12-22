@@ -29,7 +29,12 @@ export function useSave(scope: string[], successToast?: string) {
     fail('');
     tell('');
     try {
-      await staff(path, z.unknown(), method, body);
+      const result = await staff(path, z.unknown(), method, body);
+      if (path === 'staff' && method === 'POST')
+        message = z.object({ invitationSent: z.boolean() }).parse(result)
+          .invitationSent
+          ? 'Staff added. Private setup link emailed.'
+          : 'Staff added. Setup email could not be sent. Check email settings and ask them to use Forgot password.';
       if (successToast) toast.success(successToast);
       else tell(message);
       return true;

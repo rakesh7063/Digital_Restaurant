@@ -11,7 +11,7 @@ import { Prisma } from '@prisma/client';
 import { Optional } from '../../common/input';
 import { IsDateString, Matches, IsUUID } from 'class-validator';
 import { DatabaseModule, Database } from '../../database/database.module';
-import { Roles, CurrentTenant } from '../auth';
+import { Roles, CurrentTenant, CurrentUser, Principal } from '../auth';
 class Range {
   @Optional() @Matches(/^1$/) local?: string;
   @ApiProperty()
@@ -220,7 +220,7 @@ class Reports {
       })),
     };
   }
-  audit(restaurantId: string) {
+  audit(restaurantId: string, owner: boolean) {
     return this.db.auditLog.findMany({
       where: { restaurantId },
       select: {
@@ -228,7 +228,7 @@ class Reports {
         action: true,
         resourceId: true,
         createdAt: true,
-        actor: { select: { email: true } },
+        actor: owner ? { select: { email: true } } : { select: { id: true } },
       },
       orderBy: { createdAt: 'desc' },
       take: 100,
@@ -250,8 +250,15 @@ class Reporting {
   ) {
     return this.reports.dishes(tenant, query);
   }
-  @Get('audit') audit(@CurrentTenant() tenant: string) {
-    return this.reports.audit(tenant);
+  @Get('audit') async audit(@CurrentUser() actor: Principal) {
+    const owner = actor.roles.includes('RESTAURANT_OWNER');
+    const rows = await this.reports.audit(actor.restaurantId, owner);
+    return owner
+      ? rows
+      : rows.map((row) => ({
+          ...row,
+          actor: row.actor ? { email: 'Restaurant team' } : null,
+        }));
   }
 }
 @Module({

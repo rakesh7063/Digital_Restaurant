@@ -6,7 +6,7 @@ import { Brand, Notice } from '@/components/shared';
 export function LoginLayout({ children }: { children: ReactNode }) {
   return (
     <main className="grid min-h-dvh grid-rows-[auto_1fr] lg:grid-cols-2 lg:grid-rows-1">
-      <section className="flex flex-col justify-between gap-8 bg-linear-to-br from-primary via-primary to-teal-900 p-6 text-white lg:p-14">
+      <section className="flex flex-col justify-between gap-8 restaurant-banner bg-primary p-6 text-white lg:p-14">
         <Link to="/" className="inline-flex min-h-11 w-fit items-center">
           <Brand />
         </Link>

@@ -2,8 +2,20 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Database } from '../../database/database.module';
 import { Page, windowFor } from '../../common/input';
-import { staffIdentity } from '../auth';
+import { staffIdentity, staffRoles } from '../auth';
 
+const allowed = (owner: boolean) => ({
+  user: {
+    roles: {
+      some: {},
+      every: {
+        role: {
+          name: { in: staffRoles.filter((r) => owner || r !== 'MANAGER') },
+        },
+      },
+    },
+  },
+});
 const select = { displayName: true, user: { select: staffIdentity } };
 @Injectable()
 export class StaffRepository {
@@ -11,9 +23,9 @@ export class StaffRepository {
   transaction<T>(work: (tx: Prisma.TransactionClient) => Promise<T>) {
     return this.db.$transaction(work);
   }
-  list(restaurantId: string, page: Page) {
+  list(restaurantId: string, page: Page, owner: boolean) {
     return this.db.staffProfile.findMany({
-      where: { restaurantId },
+      where: { restaurantId, ...allowed(owner) },
       select,
       orderBy: [{ displayName: 'asc' }, { id: 'asc' }],
       ...windowFor(page),
@@ -22,10 +34,11 @@ export class StaffRepository {
   get(
     restaurantId: string,
     userId: string,
+    owner: boolean,
     tx: Prisma.TransactionClient = this.db,
   ) {
-    return tx.staffProfile.findUniqueOrThrow({
-      where: { restaurantId_userId: { restaurantId, userId } },
+    return tx.staffProfile.findFirstOrThrow({
+      where: { restaurantId, userId, ...allowed(owner) },
       select,
     });
   }

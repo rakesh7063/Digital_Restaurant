@@ -46,6 +46,9 @@ export async function verifyPlatform(page, browser, base, seeds, mail) {
   await field('Restaurant name').fill(name);
   await field('Restaurant slug').fill('Invalid slug');
   await field('Owner email').fill(email);
+  await field('Restaurant address').fill('Garden Road');
+  await field('Owner full name').fill('Test Owner');
+  await field('Owner mobile').fill('9876543210');
   await expect(field('Owner password')).toHaveCount(0);
   const logo = 'https://assets.example.test/logo.svg';
   await page.route(logo, (route) =>

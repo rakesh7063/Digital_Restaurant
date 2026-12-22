@@ -1,8 +1,11 @@
 .guest-shell {
-  background: linear-gradient(155deg, #f8f5ec, #f3f9f6 55%, #fcfaf3);
+  background:
+    url('../../table-linen.svg') repeat,
+    linear-gradient(155deg, #fff6e6, #faf7ef 58%, #f8f2e5);
 }
 .guest-shell > header {
   background:
+    url('../../table-linen.svg'),
     radial-gradient(ellipse at 95% 110%, #237563, transparent 65%),
     linear-gradient(120deg, #092d36, #133d41);
   border-bottom: 3px solid #e7bf77;
@@ -522,3 +525,121 @@
   background: linear-gradient(#9fc737, #0a693b);
   border-radius: 100% 0;
 }
+
+.dish-picks,
+.dish-categories {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 4px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #b9b39c transparent;
+}
+.dish-picks {
+  margin: -0.75rem 0 0.25rem;
+  flex-wrap: wrap;
+}
+.dish-picks button,
+.dish-categories button {
+  flex: none;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  border-radius: 100px;
+  min-height: 44px;
+  font-size: 0.875rem;
+  padding: 0.55rem 0.95rem;
+}
+.dish-picks button {
+  flex: 1 0 auto;
+  border-color: #dbb980;
+  background: #fffaf0;
+  color: #7b4218;
+}
+.dish-picks button[aria-pressed='true'] {
+  background: #91441d;
+  color: white;
+  border-color: #91441d;
+}
+.dish-categories button[aria-pressed='true'] {
+  background: #15594f;
+  color: white;
+}
+.dish-categories button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.menu-heading {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  font-family: Georgia, serif;
+  font-size: 1.55rem;
+  line-height: 1.25;
+  color: #214c42;
+}
+.menu-heading::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(to right, #c6a269, transparent);
+}
+.guest-shell .menu-dish {
+  border-color: #e5dac4;
+  background: #fffefa;
+}
+.guest-shell input[type='search'] {
+  background: white;
+  border-color: #d8c9af;
+  border-radius: 1rem;
+}
+.guest-shell > header h1 {
+  font-family: Georgia, serif;
+  letter-spacing: -0.025em;
+}
+@media (max-width: 420px) {
+  .dish-picks button {
+    padding-inline: 0.55rem;
+    font-size: 0.82rem;
+  }
+  .menu-dish {
+    padding: 1rem;
+  }
+  .guest-shell .dish-art {
+    margin-left: 8px;
+  }
+}
+
+.visit-note {
+  padding: 0 0 1.5rem;
+  margin-inline: auto;
+  background: linear-gradient(180deg,#fff9eb,#fff 75%);
+}
+.visit-note > :not(.visit-banner) { padding-inline: 1rem; }
+.visit-banner {
+  padding: 1.1rem 1rem;
+  color: #fff;
+  background: url('../../table-linen.svg') center/320px, linear-gradient(115deg,#103b38,#116957);
+  border-bottom: 3px solid #e7b965;
+}
+.visit-phase { padding-top: 1.25rem; }
+.visit-emblem {
+  display: flex;
+  justify-content:center;
+  align-items:center;
+  gap: .7rem;
+  color:#be7611;
+}
+.visit-emblem svg:first-child { transform:translateY(-6px); }
+.visit-emblem svg:last-child { transform:translateY(6px); }
+@media (prefers-reduced-motion: no-preference) {
+  .visit-phase { animation: visit-rise .4s ease-out both; }
+  .visit-emblem svg:nth-child(2), .visit-star[aria-pressed=true] svg { animation: visit-pop .5s ease-out both; }
+  .visit-emblem svg:not(:nth-child(2)) { animation: visit-twinkle .85s ease-out both; }
+  .visit-banner svg { animation: visit-pop .55s ease-out both; }
+}
+@keyframes visit-rise { from {opacity:0;transform:translateY(10px)} }
+@keyframes visit-pop { from {transform:scale(.5) rotate(-18deg)} 60% {transform:scale(1.18) rotate(6deg)} to {transform:scale(1)} }
+@keyframes visit-twinkle { 0% {opacity:0;scale:.3} 60% {opacity:1;scale:1.2} 100% {scale:1} }

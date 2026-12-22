@@ -25,7 +25,7 @@ export default function PublicMenu() {
       </main>
     );
   return (
-    <main className="guest-shell mx-auto max-w-3xl space-y-5 p-4 [overflow-wrap:anywhere]">
+    <main className="guest-shell min-h-dvh space-y-5 px-[max(1rem,calc((100%-48rem)/2))] py-4 [overflow-wrap:anywhere]">
       <header className="rounded-3xl bg-primary p-6 text-white">
         <RestaurantBrand address={data.address} logoUrl={data.logoUrl}>
           <h1 className="text-white">{data.restaurantName}</h1>

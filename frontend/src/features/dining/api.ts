@@ -45,7 +45,8 @@ const order = ticket.extend({
     'REJECTED',
   ]),
 });
-const bill = ticket.extend({
+export const bill = ticket.extend({
+  tableName: z.string().optional(),
   googleReviewUrl: z.string().optional(),
   createdAt: z.string().optional(),
   subtotal: money.optional(),
@@ -261,4 +262,39 @@ export async function submit(
       sessionStorage.removeItem(key);
     throw error;
   }
+}
+
+export async function confirmPaidReceipt(
+  token: string,
+  expected: Bill,
+  closed = false,
+) {
+  if (closed) {
+    const { bill: row } = await request(
+      'feedback/receipt',
+      z.object({ bill }),
+      'POST',
+      { token },
+    );
+    return (
+      row.id === expected.id &&
+      row.sessionId === expected.sessionId &&
+      row.status === 'PAID' &&
+      row.total === expected.total
+    );
+  }
+  const rows = await request(
+    'dining/bills',
+    bill.array(),
+    'GET',
+    undefined,
+    token,
+  );
+  return rows.some(
+    (row) =>
+      row.id === expected.id &&
+      row.sessionId === expected.sessionId &&
+      row.status === 'PAID' &&
+      row.total === expected.total,
+  );
 }

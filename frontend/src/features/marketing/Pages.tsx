@@ -86,7 +86,7 @@ function ProductPreview() {
 export function HomePage() {
   return (
     <>
-      <div className="overflow-hidden bg-linear-to-br from-background via-background to-teal-50">
+      <div className="market-hero overflow-hidden">
         <div
           className={cn(
             wrap,
@@ -102,8 +102,9 @@ export function HomePage() {
               <span className="text-accent">one dashboard.</span>
             </h1>
             <p className="max-w-md leading-relaxed text-muted sm:text-lg">
-              Let guests scan, order and track their food while your team
-              manages kitchen tickets and bills.
+              Share your menu before guests arrive. At the table, let them
+              order, follow their dishes and download a paid receipt while your
+              team manages service.
             </p>
             <div className="flex flex-wrap items-center gap-2 sm:gap-4">
               <DemoLink />

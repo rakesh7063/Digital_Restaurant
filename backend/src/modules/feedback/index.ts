@@ -1,3 +1,5 @@
+import { Optional } from '../../common/input';
+import { BillingService, BillingModule } from '../billing';
 import {
   Body,
   Controller,
@@ -40,6 +42,13 @@ class Proof {
 class Score extends Proof {
   @IsInt() @Min(1) @Max(5) stars!: number;
 }
+class VisitScore extends Score {
+  @Optional()
+  @IsString()
+  @MaxLength(500)
+  @Matches(/^[^\u0000]*$/)
+  comment?: string;
+}
 class DishScore extends Score {
   @IsUUID() menuItemId!: string;
 }
@@ -59,6 +68,7 @@ class Settings {
 @Controller()
 class Feedback {
   constructor(
+    private billing: BillingService,
     private db: Database,
     private jwt: JwtService,
     private events: EventEmitter2,
@@ -98,7 +108,14 @@ class Feedback {
           select: {
             table: {
               select: {
-                restaurant: { select: { name: true, googleReviewUrl: true } },
+                restaurant: {
+                  select: {
+                    name: true,
+                    address: true,
+                    logoUrl: true,
+                    googleReviewUrl: true,
+                  },
+                },
               },
             },
           },
@@ -141,12 +158,12 @@ class Feedback {
   @Post('feedback/receipt')
   @Header('Cache-Control', 'no-store')
   async receipt(@Body() input: Proof) {
-    const { amount, number, restaurant, rating, dishes } = await this.settled(
-      input.token,
-    );
+    const { restaurantId, billId, amount, number, restaurant, rating, dishes } =
+      await this.settled(input.token);
     return {
       amount,
       number,
+      bill: await this.billing.get(restaurantId, billId),
       ...restaurant,
       stars: rating?.stars ?? null,
       dishes: Array.from(dishes, ([id, name]) => ({ id, name })).filter(
@@ -157,13 +174,21 @@ class Feedback {
   @Public()
   @UseGuards(ThrottlerGuard)
   @Post('feedback/rating')
-  async rate(@Body() input: Score) {
+  async rate(@Body() input: VisitScore) {
     const { restaurantId, billId } = await this.settled(input.token);
     const stars = input.stars,
       status = stars <= 2 ? 'OPEN' : stars === 3 ? 'REVIEW' : 'POSITIVE';
     await this.db.$transaction(async (tx) => {
       const result = await tx.visitRating.createMany({
-        data: [{ restaurantId, billId, stars, status }],
+        data: [
+          {
+            restaurantId,
+            billId,
+            stars,
+            status,
+            comment: input.comment?.trim() || null,
+          },
+        ],
         skipDuplicates: true,
       });
       if (!result.count) throw new ConflictException('Bill already rated');
@@ -241,10 +266,14 @@ class Feedback {
       }),
       this.db.visitRating.groupBy({ where, by: ['stars'], _count: true }),
       this.db.visitRating.findMany({
-        where: { restaurantId, stars: { lte: 3 } },
+        where: {
+          restaurantId,
+          OR: [{ stars: { lte: 3 } }, { comment: { not: null } }],
+        },
         orderBy: { createdAt: 'desc' },
         select: {
           billId: true,
+          comment: true,
           stars: true,
           status: true,
           createdAt: true,
@@ -334,6 +363,7 @@ export class FeedbackModule {
       module: FeedbackModule,
       imports: [
         DatabaseModule,
+        BillingModule,
         MenuModule,
         ThrottlerModule.forRoot([{ ttl: 60000, limit: 120 }]),
       ],

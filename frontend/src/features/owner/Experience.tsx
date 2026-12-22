@@ -1,3 +1,4 @@
+import { toast } from 'sonner';
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import { Button, Card, Input } from '@/components/ui';
@@ -20,6 +21,7 @@ const schema = z.object({
       number: str,
       tableName: str,
       stars: num,
+      comment: str.nullish(),
       status: str,
       createdAt: str,
     }),
@@ -104,6 +106,11 @@ export function Experience({ scope, zone }: Props) {
                   })}{' '}
                   · {c.status === 'REVIEW' ? 'Owner review' : c.status}
                 </p>
+                {c.comment && (
+                  <p className="whitespace-pre-wrap rounded-xl bg-slate-50 p-3 text-sm [overflow-wrap:anywhere]">
+                    {c.comment}
+                  </p>
+                )}
                 {next[c.status] && (
                   <Button
                     disabled={action.busy}
@@ -146,8 +153,13 @@ export function Experience({ scope, zone }: Props) {
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <div className="table-code text-center">
-            <strong>{d.name}</strong>
-            <h3>Public menu · View only</h3>
+            <strong className="font-serif text-2xl text-primary">
+              {d.name}
+            </strong>
+            <h3 className="mt-2 font-semibold">Scan to explore our menu</h3>
+            <p className="text-sm text-muted">
+              Browse dishes and prices · Order at your table
+            </p>
             <img src={d.qr} alt="Public menu QR" className="mx-auto w-56" />
             <a
               href={d.url}
@@ -159,6 +171,18 @@ export function Experience({ scope, zone }: Props) {
             </a>
           </div>
           <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <Button
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(d.url);
+                  toast.success('Public menu link copied.');
+                } catch {
+                  toast.error('Select and copy the menu link above.');
+                }
+              }}
+            >
+              Copy menu link
+            </Button>
             <Button asChild>
               <a href={d.qr} download="restaurant-menu.png">
                 Download menu QR
@@ -208,8 +232,17 @@ export function Experience({ scope, zone }: Props) {
               />
             </label>
             <p className="text-sm text-muted">
-              Use your Google Business Profile review link. Leave blank to
-              remove it.
+              Open this location’s Google Business Profile, select Read Reviews
+              → Get more reviews → Copy. Paste the link here, or leave it blank
+              to remove it.{' '}
+              <a
+                className="underline text-accent"
+                href="https://support.google.com/business/answer/16816815"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Google instructions
+              </a>
             </p>
             <label className="flex gap-2">
               <input type="checkbox" name="verified" required />I verified this

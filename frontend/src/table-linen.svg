@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="258" viewBox="0 0 340 258" fill="none" stroke="#915a2a" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6">
+ <g opacity=".12">
+ <g transform="translate(46 52) rotate(-18)">
+  <ellipse rx="31" ry="26"/><ellipse rx="23" ry="19"/>
+  <path d="M-13 1q4 13 25 5M-46-19v13q0 6 5 6t5-6v-13m-5 0v40m82 0v-40q-8 5-7 20h7"/>
+ </g>
+ <g transform="translate(214 50) rotate(15)">
+  <path d="M-25-10h43q0 30-21 30t-22-30Zm42 5q22-7 11 7-4 5-13 5m-44 13h54q-4 8-27 8t-27-8Z M-12-17c7-7-8-9 1-17M0-18c8-8-7-10 1-18m9 19q-5-6 2-11"/>
+ </g>
+ <g transform="translate(121 179) rotate(26)">
+  <path d="M-36-25Q0-44 36-25L0 36Z M-32-18q32-16 64 0"/>
+  <circle cx="-11" cy="-9" r="6"/><circle cx="12" cy="-11" r="5"/><circle cy="10" r="5"/><path d="m-7 2-4 2M6-2l3 2"/>
+ </g>
+ <g transform="translate(285 174) rotate(-17)">
+  <path d="M-34-4q3 24 34 24t34-24Zm-15 0q-3-19-19-19t-19 19M0-23v-6m-4 0h8M-13 21v4h26v-4M-41-4h82"/>
+ </g>
+ <path d="M127 94q21-42 40-46-3 24-27 28m1-7q-2-28-15-33-6 21 8 39m60 129q21-17 40-14-9 14-31 10m7-7q-2-17-16-19 1 13 10 20M22 134l9 10m-8 0 8-10m257-49 10 11m-10 0 10-11"/>
+ </g></svg>

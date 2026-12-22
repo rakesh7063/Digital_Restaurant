@@ -23,7 +23,7 @@
 - [ ] Check background and locked-screen behavior separately. Keep the display awake and app in foreground if the device suspends audio. Record any missed alert.
 - [ ] Request the bill from the phone. On the cashier device compare items, tax, discount and total. Record a sample cash payment on one table and a simulated external UPI reference on the other. Verify duplicate prevention and paid status. Do not move real funds.
 - [ ] Use the physical printer and intended paper width. Check legibility, restaurant name, line wrapping, quantities, rupee amounts, totals, payment method, sample marking and reprint. Cancel a print once and confirm no second payment.
-- [ ] Release both paid tables, confirm availability and expired guest access. Scan again for a fresh visit. Check owner sales, payment history, counts, average and popular items against starting values. Check the second tenant remains unchanged.
+- [ ] Verify both tables become available automatically and old ordering access ends. Scan again for a fresh visit. Check owner sales, payment history, counts, average and popular items against starting values. Check the second tenant remains unchanged.
 
 ## Enquiries and sign-off
 
@@ -52,7 +52,35 @@ Record restaurant, device, browser, date and observed results. Use a test restau
 
 - [ ] Download the public QR PNG, print it and scan on Android and iPhone over mobile data. Check the HTTPS hostname, brand, address, prices, photos, dietary labels, category search and both ranking filters.
 - [ ] Confirm no table opens, no cart, service or billing actions appear, and the public menu works without staff sign-in. Scan the actual table QR separately and complete a purchase.
-- [ ] Before payment check that no rating is offered. After payment compare the amount and check all five stars, Skip and Submit Rating. Close the table, reload in the original tab and rate a purchased dish. Verify repeat submissions are blocked.
-- [ ] Use separate paid visits to test Skip and each score. For every visit compare Google destinations on the screen and downloaded paid receipt. Confirm the correct business profile opens without automatic submission.
+- [ ] Before payment check that no rating is offered. After payment compare the amount and check all five stars, Skip and Submit Rating. Confirm automatic closure, reload in the original tab and rate a purchased dish. Verify repeat submissions are blocked.
+- [ ] Use separate paid visits to test Skip and each score. For every visit check the same optional Google destination appears once on the farewell screen. Confirm no Google link on the rating form or in the PDF. Confirm the correct business profile opens without automatic submission.
 - [ ] With the owner signed in on a second device, submit a low score. Verify the live complaint alert, acknowledge, investigate, resolve and reload. Confirm a different restaurant receives nothing. Check neutral and positive scores in the distribution.
 - [ ] Check actual paid quantities and ratings against the dashboard. Verify the configured Top Rated threshold. Disconnect and reconnect the owner device and confirm saved complaints remain visible.
+
+## Mobile menu and guest receipts — MANUAL VERIFICATION REQUIRED
+
+- [ ] On a narrow Android and iPhone, check that Best Sellers and Top Rated stay readable, categories scroll horizontally, and the search and order controls remain usable.
+- [ ] Confirm the open bill has no guest PDF or print controls. After automatic release download the PDF on a trusted HTTPS origin. Confirm only the cashier can use the built-in print action. Compare dish options, price, quantity, totals and payment method with the cashier receipt. Test multiple pages and local-language names.
+- [ ] Seat another party and confirm only the original guest tab can reload its paid receipt. After 24 hours check that download and ratings are denied. Check that the optional Google link remains available during the feedback window.
+- [ ] Verify each restaurant’s public menu link and Google listing from a guest phone. Test an actual printer separately from browser preview.
+
+- [ ] Check private owner and staff onboarding with authorized inboxes. Confirm the invite opens once, managers cannot assign Manager, mobile numbers stay off public pages and receipts, and deactivation disconnects a signed-in staff device.
+
+### Secure mobile preview
+
+Use a trusted HTTPS origin for the entire visit. An HTTP LAN address can trigger insecure download warnings. The PDF remains available on loopback in supported desktop browsers. Switching origins cannot move an existing receipt token.
+
+For local testing, use an existing certificate trusted by the phone whose subject alternative names include the chosen hostname or LAN IP. Keep the certificate and private key outside this repository. From the frontend directory on a trusted network, substitute the actual paths and IP below. Use a separate port so the existing HTTP preview stays available.
+
+```powershell
+$env:LOCAL_PREVIEW_CERT = 'C:\certs\restaurant.pem'
+$env:LOCAL_PREVIEW_KEY = 'C:\certs\restaurant-key.pem'
+npm.cmd run build
+npm.cmd exec -- vite preview --host 192.168.29.114 --port 4174 --strictPort
+```
+
+- [ ] Verify the phone trusts the HTTPS address without bypassing certificate warnings. For a fresh QR test use a QR targeting that HTTPS origin and preserve the table path and fragment. Never send private keys or guest credentials.
+- [ ] Verify a private note is visible to the correct owner only. Check the star, dish and farewell transitions, including reduced motion and Skip.
+- [ ] Check Android and iPhone PDF downloads, no guest print action, no Google link in the document and an unchanged cashier print flow.
+
+- [ ] On Android and iPhone, try Share on Google with copying unchecked and checked. Verify the exact note is available to paste only after opting in. Deny clipboard permission and check manual selection and the option to continue. Check the correct business opens and exit without posting a test review.

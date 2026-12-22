@@ -39,11 +39,7 @@ function Team({ scope, owner }: Props) {
           {q.data.length} {q.data.length === 1 ? 'team member' : 'team members'}{' '}
           · {q.data.filter((m) => m.active).length} active
         </p>
-        {owner ? (
-          <Button onClick={() => open('')}>Add staff</Button>
-        ) : (
-          <p>Only the restaurant owner can change staff access.</p>
-        )}
+        <Button onClick={() => open('')}>Add staff</Button>
       </div>
       {edit === undefined && action.feedback}
       <Card>
@@ -68,6 +64,14 @@ function Team({ scope, owner }: Props) {
                   <p className="text-sm font-medium text-accent">{roles}</p>
                 )}
                 <p className="text-sm text-muted">{m.email}</p>
+                <p className="text-sm text-muted">
+                  {m.mobile ?? 'Mobile missing'}{' '}
+                  {m.joinedAt &&
+                    ' · Joined ' +
+                      new Date(m.joinedAt).toLocaleDateString('en-IN', {
+                        timeZone: 'Asia/Kolkata',
+                      })}
+                </p>
               </div>
               <span
                 className={
@@ -80,7 +84,7 @@ function Team({ scope, owner }: Props) {
                 <span className="size-2 rounded-full bg-current" />
                 {m.active ? 'Active' : 'Inactive'}
               </span>
-              {owner && m.id !== scope[1] && (
+              {m.id !== scope[1] && (
                 <Button
                   variant="outline"
                   aria-label={'Edit ' + name}
@@ -93,7 +97,7 @@ function Team({ scope, owner }: Props) {
           );
         })}
       </Card>
-      {owner && edit !== undefined && (
+      {edit !== undefined && (
         <Panel
           title={edit ? 'Edit staff' : 'Add staff'}
           busy={action.busy}
@@ -103,14 +107,13 @@ function Team({ scope, owner }: Props) {
           <Fields
             busy={action.busy}
             submit={async (f) => {
-              const password = String(f.get('password') ?? '');
               if (
                 await action.save(
                   edit ? 'staff/' + edit : 'staff',
                   {
                     displayName: value(f, 'displayName'),
                     role: value(f, 'role'),
-                    ...(password ? { password } : {}),
+                    mobile: value(f, 'mobile'),
                     ...(edit
                       ? { active: f.has('active') }
                       : { email: value(f, 'email') }),
@@ -136,28 +139,24 @@ function Team({ scope, owner }: Props) {
                 name="role"
                 defaultValue={member?.roles[0] ?? 'WAITER'}
               >
-                {['WAITER', 'CASHIER', 'KITCHEN_STAFF', 'MANAGER'].map(
-                  (role) => (
-                    <option value={role} key={role}>
-                      {roleLabels[role]}
-                    </option>
-                  ),
-                )}
+                {[
+                  'WAITER',
+                  'CASHIER',
+                  'KITCHEN_STAFF',
+                  ...(owner ? ['MANAGER'] : []),
+                ].map((role) => (
+                  <option value={role} key={role}>
+                    {roleLabels[role]}
+                  </option>
+                ))}
               </select>
             </label>
-            <Field
-              label={
-                edit
-                  ? 'New password (leave blank to keep)'
-                  : 'Password (12 or more characters)'
-              }
-              name="password"
-              required={!edit}
-              type="password"
-              autoComplete="new-password"
-              minLength={12}
-              maxLength={256}
-            />
+            <Mobile value={member?.mobile} />
+            {!edit && (
+              <p>
+                A private password setup link will be emailed to this person.
+              </p>
+            )}
             {edit && (
               <label className="flex min-h-11 items-center gap-2">
                 <input
@@ -174,15 +173,28 @@ function Team({ scope, owner }: Props) {
     </div>
   );
 }
+function Mobile({ value }: { value?: string | null }) {
+  return (
+    <Field
+      label="Mobile number"
+      type="tel"
+      name="mobile"
+      defaultValue={value ?? ''}
+      pattern="([+]91)?[6-9][0-9]{9}"
+      title="10-digit Indian mobile number, optionally starting with +91"
+    />
+  );
+}
 function Settings({ scope }: Props) {
   const q = useQuery({
     queryKey: [...scope, 'owner-settings'],
     queryFn: settings,
   });
-  const profile = useSave(scope, 'Restaurant profile saved successfully.'),
+  const contact = useSave(scope, 'Private contact saved.'),
+    profile = useSave(scope, 'Restaurant profile saved successfully.'),
     rates = useSave(scope, 'Billing rates saved successfully.');
   if (!q.data || q.error) return <Pending query={q} />;
-  const { restaurant: r, billing: b } = q.data;
+  const { restaurant: r, billing: b, contact: person } = q.data;
   return (
     <div className="grid items-start gap-5 xl:grid-cols-2">
       <Card className="space-y-4">
@@ -253,6 +265,28 @@ function Settings({ scope }: Props) {
               <option key={z} value={z} />
             ))}
           </datalist>
+        </Fields>
+      </Card>
+      <Card className="space-y-4 xl:col-start-2 xl:row-start-2">
+        <h2 className="text-xl font-bold">Private owner contact</h2>
+        <p>{person.email}</p>
+        {contact.feedback}
+        <Fields
+          busy={contact.busy}
+          label="Save contact"
+          submit={(f) =>
+            contact.save('staff/me', {
+              fullName: value(f, 'fullName'),
+              mobile: value(f, 'mobile'),
+            })
+          }
+        >
+          <Field
+            label="Owner full name"
+            name="fullName"
+            defaultValue={person.fullName ?? ''}
+          />
+          <Mobile value={person.mobile} />
         </Fields>
       </Card>
       <Card className="space-y-4">

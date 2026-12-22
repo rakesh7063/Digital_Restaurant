@@ -84,6 +84,7 @@ export async function verifyOwner(browser, base, credentials, errors) {
     }),
   ).toHaveCount(0);
   await visitor.close();
+  await expect(p.getByText('Please serve the coffee hotter.')).toBeVisible();
   for (const step of ['Acknowledge', 'Investigate', 'Resolve'])
     await btn(step).click();
   await expect(main).toContainText('RESOLVED');
@@ -201,7 +202,8 @@ export async function verifyOwner(browser, base, credentials, errors) {
   await btn('Add staff').click();
   await field('Display name').fill('Evening shift');
   await field('Email').fill(randomUUID() + '@example.com');
-  await field('Password (12 or more characters)').fill(randomUUID());
+  await expect(dialog.locator('input[type=password]')).toHaveCount(0);
+  await field('Mobile number').fill('9876543210');
   await dialog.getByRole('combobox', { name: 'Role' }).selectOption('CASHIER');
   await save();
   await btn('Edit Evening shift').click();
@@ -222,12 +224,17 @@ export async function verifyOwner(browser, base, credentials, errors) {
   await expect(
     p.getByText('Restaurant profile saved successfully.'),
   ).toBeVisible();
+  await field('Owner full name').fill('Test Owner');
+  await field('Mobile number').fill('9876543210');
+  await btn('Save contact').click();
+  await expect(p.getByText('Private contact saved.')).toBeVisible();
   await field('Water per request (INR)').fill('18.25');
   await field('Tax (%)').fill('5.25');
   await field('Discount (%)').fill('2');
   await btn('Save rates').click();
   await expect(p.getByText('Billing rates saved successfully.')).toBeVisible();
   await p.reload();
+  await expect(field('Mobile number')).toHaveValue('9876543210');
   await expect(field('Water per request (INR)')).toHaveValue('18.25');
   await expect(field('Tax (%)')).toHaveValue('5.25');
   await expect(field('Discount (%)')).toHaveValue('2');

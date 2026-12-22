@@ -241,11 +241,23 @@ function Drawer({
                   name: value(f, 'name'),
                   slug: value(f, 'slug'),
                   email: value(f, 'email'),
+                  ownerName: value(f, 'ownerName'),
+                  mobile: value(f, 'mobile'),
+                  address: value(f, 'address'),
                   logoUrl: value(f, 'logoUrl') || undefined,
                 })
           }
         >
           <Field name="name" label="Restaurant name" maxLength={150} />
+          <Field name="address" label="Restaurant address" maxLength={300} />
+          <Field name="ownerName" label="Owner full name" />
+          <Field
+            name="mobile"
+            label="Owner mobile"
+            type="tel"
+            pattern="([+]91)?[6-9][0-9]{9}"
+            title="10-digit Indian mobile number, optionally starting with +91"
+          />
           <Field
             name="slug"
             label="Restaurant slug"
@@ -300,7 +312,8 @@ function Drawer({
             {row.owners.length ? (
               row.owners.map((o) => (
                 <p key={o.email}>
-                  {o.email} · {o.active ? 'Active' : 'Inactive'}
+                  {o.fullName} {o.mobile} {o.email} ·{' '}
+                  {o.active ? 'Active' : 'Inactive'}
                 </p>
               ))
             ) : (

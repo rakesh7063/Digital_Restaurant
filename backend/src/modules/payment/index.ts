@@ -76,7 +76,7 @@ class PaymentService {
         });
         await tx.tableSession.update({
           where: { restaurantId_id: { restaurantId, id: sessionId } },
-          data: { unsettled: false },
+          data: { unsettled: false, closedAt: row.createdAt },
         });
         await tx.serviceRequest.updateMany({
           where: { restaurantId, sessionId, resolvedAt: null },

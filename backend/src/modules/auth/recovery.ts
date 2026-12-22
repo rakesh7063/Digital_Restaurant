@@ -35,7 +35,7 @@ export class Recovery {
     setImmediate(() => void this.send(email, false));
     return { accepted: true };
   }
-  async send(raw: string, setup: boolean) {
+  async send(raw: string, setup: boolean | 'staff') {
     if (!this.configured()) return false;
     const email = raw.trim().toLowerCase();
     try {
@@ -48,9 +48,12 @@ export class Recovery {
       if (!ok) return false;
       const link = new URL('/reset-password', this.env.APP_BASE_URL);
       link.hash = token;
-      const title = setup
-        ? 'Set up your restaurant owner password'
-        : 'Reset your Table service password';
+      const title =
+        setup === 'staff'
+          ? 'Set up your restaurant staff password'
+          : setup
+            ? 'Set up your restaurant owner password'
+            : 'Reset your Table service password';
       await smtp(this.env).sendMail({
         from: this.env.SMTP_FROM,
         to: email,

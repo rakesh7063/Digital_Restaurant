@@ -126,10 +126,18 @@ try {
     if (user.role === 'MANAGER') {
       await expect(page.getByRole('link', { name: 'Settings' })).toHaveCount(0);
       await page.getByRole('link', { name: 'Team' }).click();
-      await expect(page.getByText(/Only the restaurant owner/)).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Add staff' })).toHaveCount(
-        0,
-      );
+      await page.getByRole('button', { name: 'Add staff' }).click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.locator('select[name=role] option')).toHaveText([
+        'Waiter',
+        'Cashier',
+        'Kitchen staff',
+      ]);
+      await expect(dialog.locator('input[type=password]')).toHaveCount(0);
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await expect(
+        page.getByRole('button', { name: 'Edit Manager' }),
+      ).toHaveCount(0);
     }
     if (user.role === 'CASHIER') {
       await page.getByRole('link', { name: 'Dining room' }).click();

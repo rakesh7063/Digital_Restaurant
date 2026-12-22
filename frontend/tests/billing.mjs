@@ -94,7 +94,7 @@ export async function openCashier(browser, base, seed, errors) {
       await page.emulateMedia({ media: 'screen' });
     },
     async release() {
-      await button('Close session').click();
+      await expect(button('Close session')).toHaveCount(0);
       await expect(page.getByText(/Session closed/)).toBeVisible();
       await page.getByRole('link', { name: 'All sessions' }).click();
     },

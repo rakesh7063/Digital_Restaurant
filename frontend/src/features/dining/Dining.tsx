@@ -139,7 +139,12 @@ function Workspace({ visit }: { visit: Visit }) {
       setLive(true);
       refresh();
     });
-    socket.on('disconnect', () => setLive(false));
+    // Settlement revokes dining access. The gateway disconnects the guest
+    // instead of sending a change event to an expired session.
+    socket.on('disconnect', (reason) => {
+      setLive(false);
+      if (reason === 'io server disconnect') refresh();
+    });
     socket.on('changed', refresh);
     window.addEventListener('online', refresh);
     const timer = setTimeout(
@@ -169,6 +174,8 @@ function Workspace({ visit }: { visit: Visit }) {
       const status = e instanceof ApiError ? e.status : 0;
       if (restore()?.scope !== scope) return;
       if (status === 401 || status === 403) {
+        if (active?.feedbackToken)
+          sessionStorage.setItem(feedbackKey, active.feedbackToken);
         forget();
         navigate('/guest/rescan', { replace: true });
         return;
@@ -333,8 +340,9 @@ function Workspace({ visit }: { visit: Visit }) {
         {bill?.status === 'PAID' && active?.feedbackToken && (
           <Feedback token={active.feedbackToken} />
         )}
-        {bill && (
+        {bill && active && (
           <Receipt
+            token={active.token}
             bill={bill}
             address={restaurant.address}
             logoUrl={restaurant.logoUrl}
@@ -456,7 +464,7 @@ function Workspace({ visit }: { visit: Visit }) {
           ) : (
             <Navigate replace to="/guest/menu" />
           ))}
-        {onMenu && (
+        {onMenu && !paid && (
           <div
             className={cn(
               'grid gap-6',

@@ -60,6 +60,8 @@ model Role {
 }
 
 model User {
+  fullName String? @db.VarChar(100)
+  mobile String? @db.VarChar(16)
   payments     Payment[]
   audits       AuditLog[]
   profile      StaffProfile?
@@ -436,6 +438,7 @@ model DemoEnquiry {
 }
 
 model VisitRating {
+  comment String? @db.VarChar(500)
   restaurantId String @db.Uuid
   billId String @db.Uuid
   payment Payment @relation(fields:[restaurantId,billId],references:[restaurantId,billId],onDelete:Cascade)

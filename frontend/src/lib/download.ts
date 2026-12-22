@@ -1,4 +1,4 @@
-export function download(filename: string, content: string, type: string) {
+export function download(filename: string, content: BlobPart, type: string) {
   const link = document.createElement('a');
   const url = URL.createObjectURL(new Blob([content], { type }));
   link.href = url;

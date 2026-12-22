@@ -223,5 +223,6 @@ class Bills {
   imports: [DatabaseModule],
   controllers: [Bills],
   providers: [BillingService],
+  exports: [BillingService],
 })
 export class BillingModule {}

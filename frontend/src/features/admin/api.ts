@@ -34,7 +34,14 @@ const summary = z.object({
   asOf: text,
 });
 const detail = restaurant.extend({
-  owners: z.array(z.object({ email: text, active: z.boolean() })),
+  owners: z.array(
+    z.object({
+      email: text,
+      fullName: text.nullish(),
+      mobile: text.nullish(),
+      active: z.boolean(),
+    }),
+  ),
   audit: z.array(
     z.object({
       action: text,

@@ -25,14 +25,31 @@ Use **Owner → Overview → Guest feedback and public QR** to review ratings, m
 | Public menu at `/menu/:restaurantSlug` | Shop window, social profile or flyer | Browse, search and filter the menu. This link carries no ordering credential. |
 | Table QR | The assigned table | Start dining, place orders, request service and view the bill. |
 
-After payment the original guest tab offers five stars or Skip. A guest who submits a visit score can optionally rate each purchased dish once. The rating window ends at the earlier of 24 hours after settlement and 25 hours after the session started. Keep the same browser tab open after the table closes. Manual staff-only visits have no guest feedback credential.
+After payment, the original guest tab offers five stars, an optional private note to the restaurant owner (500 characters) and Skip. A guest who submits a visit score can optionally rate each purchased dish once. The rating window ends at the earlier of 24 hours after settlement and seven days after the session started for newly issued tokens. Keep the same browser tab open after the table closes. Manual staff-only visits have no guest feedback credential.
 
 - **1–2 stars** open an owner complaint and trigger a live notification. The owner can acknowledge, investigate and resolve it.
 - **3 stars** enter the owner review list. **4–5 stars** count as positive experiences.
 - **Best Seller** marks up to three dishes by paid, served units in the trailing 30 days. **Top Rated** requires an average of at least 4 and at least five verified ratings by default. Owners can change the minimum count. Unrated dishes have no score.
-- **Google reviews** are optional and independent. Owners must check the Google Business Profile destination and confirm it before saving. The same link appears on paid digital receipts regardless of score or skipping. The app never submits reviews to Google.
+- **Google reviews** are optional and independent. Owners must check the Google Business Profile destination and confirm it before saving. A single optional link appears on the farewell screen after any rating or Skip. Notes remain private and the PDF contains no review prompt. The app never submits reviews to Google.
 
 Apply migration `20261221090000_ratings` with the existing Prisma deployment flow before starting the updated API. Test with a fresh table session. See [rating contracts](docs/API.md#verified-feedback-and-public-catalog) and [device checks](docs/DEVICE_ACCEPTANCE.md).
+
+### Private contacts and invitations
+
+Apply the contact migration with `npm run migrate` in backend before starting the new API. Existing users can sign in with their current credentials. Configure SMTP and APP_BASE_URL for private, single-use password setup emails. If sending fails, restore email service and use Forgot password with the invited address.
+
+- Platform administrators enter the restaurant address, owner full name, Indian mobile number and email in New restaurant. Owners can complete their own details under Settings → Private owner contact.
+- Owners can manage all staff under Team. Managers can add, edit and deactivate waiters, kitchen staff and cashiers in their restaurant. Only owners can manage managers. Use a ten-digit Indian mobile number with optional +91.
+- Staff can open My contact details in navigation. Personal phone numbers are private. Restaurant addresses are public.
+- Deactivation revokes current sessions. Reactivation requires a new login. Use Forgot password if the original invitation expired.
+
+### Guest receipts and restaurant promotion
+
+Recording full payment automatically closes the session and releases the table. A failed or partial payment leaves the session open. The original guest tab can use **Download bill PDF** during the feedback window, including after refresh. The app rechecks payment before download. Printing remains available to cashiers. On a phone, use a trusted HTTPS URL from the first scan. The PDF button is disabled on insecure Wi-Fi addresses. See docs/DEVICE_ACCEPTANCE.md. A new scan starts a separate visit. The PDF is created in the guest browser. If the restaurant logo host blocks cross-origin access, the PDF retains the restaurant name and address without the logo.
+
+Owners can use **Overview → Guest feedback and public QR → Copy menu link** to share a browse-only menu. Use HTTPS for clipboard access on phones. The visible public URL can also be copied manually.
+
+To offer Google reviews, sign into the Google Business Profile for the correct location and choose **Read Reviews → Get more reviews → Copy**. Follow [Google’s review link instructions](https://support.google.com/business/answer/16816815). In **Review settings**, paste the restaurant’s own Google review URL, check that it opens the right listing, confirm and save. Repeat per restaurant. After rating or skipping, the guest can tap **Share on Google**. A guest who submitted a note can opt into **Copy my note when I share** and preview the text. The note is never included in the review URL. Google handles sign-in and the guest pastes, edits and publishes their own review. If clipboard access fails, guests can copy manually or continue without the note. Refreshing clears the in-memory copy option while keeping the review link available.
 
 ## Frontend tour
 

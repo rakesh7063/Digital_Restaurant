@@ -212,6 +212,9 @@ async function refresh() {
     if (!socket && window.io) {
       socket = window.io('/updates', { auth: { diningToken: token } });
       socket.on('changed', updateVisit);
+      socket.on('disconnect', (reason) => {
+        if (reason === 'io server disconnect') updateVisit();
+      });
     }
     clearTimeout(timer);
     timer = setTimeout(
@@ -228,7 +231,34 @@ async function run(task) {
     await task();
   } catch (status) {
     if (status === 401 || status === 409) {
-      if (status === 401) forget();
+      if (status === 401) {
+        const proof = sessionStorage.getItem(storageKey + ':proof');
+        forget();
+        if (proof) {
+          try {
+            const res = await fetch('/api/v1/feedback/receipt', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ token: proof }),
+              cache: 'no-store',
+            });
+            if (res.ok) {
+              const { bill } = await res.json();
+              dialog.close();
+              $('main').hidden = $('footer').hidden = true;
+              $('#status').textContent =
+                'Payment successful · Paid by ' +
+                bill.payment.method +
+                ' · ' +
+                money(bill.total);
+              return;
+            }
+          } catch {
+            notify('Check your connection and reload.');
+            return;
+          }
+        }
+      }
       try {
         await refresh();
       } catch {
@@ -268,6 +298,7 @@ action.onclick = () =>
     } else {
       session = await request('sessions', 'POST', { code });
       token = session.token;
+      sessionStorage.setItem(storageKey + ':proof', session.feedbackToken);
       sessionStorage.setItem(storageKey, token);
       await refresh();
     }

@@ -25,9 +25,11 @@ All paths below use /api/v1 and require a staff bearer token. The server determi
 |---|---|---|---|
 | GET | /restaurant | Staff | Returns id, name, timeZone and any configured address and logoUrl |
 | PATCH | /restaurant | Owner | name, IANA timeZone, address (300 characters) or logoUrl |
-| GET | /staff or /staff/{id} | Owner, manager | Profiles include inactive accounts |
-| POST | /staff | Owner | displayName, email, password, role |
-| PATCH | /staff/{id} | Owner | displayName, password, role, active |
+| GET | /staff or /staff/{id} | Owner, manager | Profiles include mobile, joinedAt and inactive accounts. Managers see operational roles only |
+| GET | /staff/me | Restaurant staff | Own fullName, mobile and email |
+| PATCH | /staff/me | Owner | fullName and mobile |
+| POST | /staff | Owner, manager | displayName, email, mobile and role. Returns invitationSent |
+| PATCH | /staff/{id} | Owner, manager | displayName, mobile, role, active |
 | GET | /menu/categories or /menu/categories/{id} | Staff | id and name |
 | POST | /menu/categories | Owner, manager | name |
 | PATCH | /menu/categories/{id} | Owner, manager | name |
@@ -39,7 +41,7 @@ All paths below use /api/v1 and require a staff bearer token. The server determi
 
 List routes take page (default 1) and limit (default 20, max 100) and return items, page, limit and hasMore. Sort order is alphabetical with UUID as a tie breaker. Staff IDs are account UUIDs. The roster contains accounts with managed staff profiles. Existing owners do not automatically receive profiles.
 
-Staff passwords require 12 to 256 characters. Assign MANAGER, WAITER, CASHIER or KITCHEN_STAFF. Set active to false to deactivate a user. Email is immutable here. Password resets and deactivation revoke sessions.
+The account holder chooses a password via a private email invitation. Only owners can create, assign or edit managers. Managers can manage WAITER, CASHIER and KITCHEN_STAFF only. Mobile numbers accept ten Indian digits starting with 6–9 and an optional +91 prefix. Manager audit views mask staff identities. Set active to false to deactivate a user. Email is immutable here. Password resets and deactivation revoke sessions.
 
 Use positive price strings with up to ten integer digits and two fractional digits, such as "149.50". Prices return with exactly two fractional digits. Staff lists include unavailable items. New items default to available.
 
@@ -108,16 +110,16 @@ All endpoints below use /api/v1. Operational staff actions also allow owners and
 | GET /bills/session/{sessionId} | Cashier, manager, owner | Array with the session bill and optional payment reference, empty if absent or outside tenant |
 | GET or PATCH /restaurant/billing | Owner | Read or set taxBps and discountBps |
 | GET /dining/bills | Dining | Current session bill and payment status |
-| POST /payments | Cashier | Record billId, method CASH, CARD or UPI and amount as a two-place decimal string. Optional reference up to 64 characters |
+| POST /payments | Cashier | Record billId, method CASH, CARD or UPI and amount as a two-place decimal string. Optional reference up to 64 characters. Exact full settlement closes the table session atomically. Subsequent payment attempts return 409 |
 | GET /payments | Cashier | Paginated payment history |
 | GET /reports/dishes | Owner, manager | Same date bounds and local flag as sales. Returns zone, orders by placement time newest first with status and item prices, and next. Pass next as after until null. Up to 250 orders per page. Default filters by placement date including rejected orders. With paid=1, filter by payment date and return only paid bill lines at their billed prices. Each paid line includes paidAt. The dashboard defaults to paid=1. |
 | GET /reports/sales | Owner, manager | Inclusive from and to dates in YYYY-MM-DD, up to 366 days. UTC by default, local=1 uses the restaurant time zone. Top dishes group paid bill items by their recorded name (including selected size and extras) and exact unitPrice. Each row has priceVaries=false. |
 | GET /reports/audit | Owner, manager | Latest 100 tenant activity records |
 | POST /auth/forgot-password | Public, rate limited | Email. Returns 202 for known and unknown addresses, 503 if password email is disabled |
 | POST /auth/reset-password | Public, rate limited | Single-use token and new password (12-256 characters). Returns 204 and revokes existing sessions |
-| GET, POST /admin/restaurants | SUPER_ADMIN only | Paginated directory or atomic restaurant and owner creation with name, slug, email and optional HTTPS logoUrl. The response includes invitationSent |
+| GET, POST /admin/restaurants | SUPER_ADMIN only | Paginated directory or atomic restaurant and owner creation with name, address, ownerName, mobile, email, optional slug and optional HTTPS logoUrl. The response includes invitationSent |
 | GET /admin/restaurants/summary | SUPER_ADMIN only | Total, active, suspended, in-trial, subscribed and expired counts with Asia/Kolkata asOf date |
-| GET /admin/restaurants/{id} | SUPER_ADMIN only | Management fields, owner email and activation, last 20 platform audit events for the acting platform |
+| GET /admin/restaurants/{id} | SUPER_ADMIN only | Management fields, owner name, mobile, email and activation, last 20 platform audit events for the acting platform |
 | PATCH /admin/restaurants/{id} | SUPER_ADMIN only | version, enabled, plan, subscription and conditional trialEnd |
 
 Platform management excludes workspaces containing a SUPER_ADMIN account. Slugs are unique lowercase letters or digits separated by single hyphens, up to 63 characters. Existing rows use their UUID. Omitting slug generates a UUID for older clients. Duplicate owner email or slug returns 409 without provisioning a partial tenant.
@@ -178,12 +180,12 @@ Paths use the existing `/api/v1` prefix. No new service is required. The guest c
 
 | Method and path | Access and contract |
 | --- | --- |
-| POST /dining/sessions | A valid table QR now also returns `feedbackToken`, a signed JWT for audience `paid-feedback` bound to the tenant and table session. It expires 25 hours after start. |
+| POST /dining/sessions | A valid table QR now also returns `feedbackToken`, a signed JWT for audience `paid-feedback` bound to the tenant and table session. New proofs have a seven-day hard expiry from check-in for late settlement. All receipt and rating calls also require a payment less than 24 hours old. |
 | GET /public/menu/:slug | Public read-only catalog for an enabled restaurant. Returns branding and categories. No seat, token, payment, bill or order details. No POST handler. A slug cannot replace a table code or dining credential. |
-| POST /feedback/receipt | JSON body `{token}`. Returns the matching paid bill number and amount, restaurant name, optional Google URL, submitted overall stars or null and remaining eligible dishes. Does not reactivate the table. |
-| POST /feedback/rating | `{token, stars}` with an integer from 1 through 5. Unique per verified payment. |
+| POST /feedback/receipt | JSON body `{token}`. Returns the matching itemized bill, payment method without reference, restaurant branding and address, optional Google URL, submitted overall stars or null and remaining eligible dishes. Does not reactivate the table. |
+| POST /feedback/rating | `{token, stars, comment?}` with an integer from 1 through 5. Optional private comment up to 500 characters. Blank comments are stored as null. Unique per verified payment. |
 | POST /feedback/dish | `{token, menuItemId, stars}` after the overall score. Unique per bill and menu item across sizes, order rounds and extras. Only served purchased items with a menu ID qualify. |
-| GET /feedback/dashboard | Restaurant owner only. Returns score distribution, low and neutral reviews, per-dish metrics, configuration and a public URL plus PNG data URI derived from APP_BASE_URL. |
+| GET /feedback/dashboard | Restaurant owner only. Returns score distribution, low and neutral reviews, positive ratings with comments, private comments, per-dish metrics, configuration and a public URL plus PNG data URI derived from APP_BASE_URL. |
 | PATCH /feedback/complaints/:billId | Owner only. Send `{status}` for each transition from OPEN to ACKNOWLEDGED to INVESTIGATING to RESOLVED. A missing, stale or cross-tenant transition returns 409. |
 | PATCH /feedback/settings | Owner only. Send `{minRatings, googleReviewUrl, verified:true}` with minimum 1–10000. Empty URL disables Google links. Supported HTTPS destinations are `g.page/r/<code>/review` and `search.google.com/local/writereview?placeid=<id>`. Verification combines server format checks and owner confirmation. Google account ownership is not checked externally. |
 

@@ -48,7 +48,7 @@ it('shows an empty team and owner creation control', async () => {
   await screen.findByText('No staff profiles.');
   expect(screen.getByText('Add staff')).toBeTruthy();
 });
-it('leaves a manager roster read only', async () => {
+it('allows managers to edit operational staff', async () => {
   vi.mocked(staff).mockResolvedValue({
     items: [
       {
@@ -63,7 +63,7 @@ it('leaves a manager roster read only', async () => {
   });
   mount(false);
   await screen.findByText('Server');
-  expect(screen.queryByRole('button')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Edit Server' })).toBeTruthy();
 });
 it('offers a retry when menu loading fails', async () => {
   vi.mocked(staff).mockRejectedValue(Error('Disconnected'));

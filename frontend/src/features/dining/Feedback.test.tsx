@@ -3,26 +3,24 @@ import { render, screen, cleanup } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Feedback } from './Feedback';
-import { Catalog } from './Components';
+import { Receipt, Catalog } from './Components';
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   sessionStorage.clear();
 });
-it('offers Google before scoring and after skipping without writing a rating', async () => {
+it('offers Google only after skipping without writing a rating', async () => {
   const link = 'https://g.page/r/TestListing/review';
-  const fetch = vi
-    .fn()
-    .mockResolvedValue(
-      Response.json({
-        name: 'Cafe',
-        number: '1',
-        amount: '15.00',
-        stars: null,
-        googleReviewUrl: link,
-        dishes: [],
-      }),
-    );
+  const fetch = vi.fn().mockResolvedValue(
+    Response.json({
+      name: 'Cafe',
+      number: '1',
+      amount: '15.00',
+      stars: null,
+      googleReviewUrl: link,
+      dishes: [],
+    }),
+  );
   vi.stubGlobal('fetch', fetch);
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -30,10 +28,15 @@ it('offers Google before scoring and after skipping without writing a rating', a
     </QueryClientProvider>,
   );
   await screen.findByText('Payment successful');
-  expect(screen.getByRole('link').getAttribute('href')).toBe(link);
+  expect(screen.queryByRole('link')).toBeNull();
   expect(screen.getAllByRole('button', { name: /stars/ })).toHaveLength(5);
   const user = userEvent.setup();
+  await user.type(
+    screen.getByLabelText('Note to the owner (optional)'),
+    'Unsubmitted draft',
+  );
   await user.click(screen.getByRole('button', { name: 'Skip' }));
+  expect(screen.queryByRole('checkbox')).toBeNull();
   expect(screen.queryByText('Submit Rating')).toBeNull();
   expect(screen.getByRole('link').getAttribute('href')).toBe(link);
   expect(fetch).toHaveBeenCalledTimes(1);
@@ -75,3 +78,62 @@ it('filters rated and best-selling dishes independently on a read-only menu', as
   expect(screen.getByText('★ 4.5 (6)')).toBeTruthy();
   expect(screen.queryByText('Dosa')).toBeNull();
 });
+
+it('explains insecure phone connections without launching a PDF or offering print', () => {
+  vi.stubGlobal('isSecureContext', false);
+  render(
+    <Receipt
+      token="x"
+      table="Garden"
+      restaurant="Cafe"
+      bill={{
+        id: 'bill',
+        number: '42',
+        sessionId: 's',
+        payment: { method: 'CASH' },
+        status: 'PAID',
+        items: [],
+        total: '12.50',
+      }}
+    />,
+  );
+  expect(
+    (
+      screen.getByRole('button', {
+        name: 'Download bill PDF',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  expect(screen.getByText(/trusted HTTPS/)).toBeTruthy();
+  expect(screen.queryByText(/Print bill/)).toBeNull();
+});
+it.each([1, 2, 3, 4, 5])(
+  'offers the same independent public link after %i stars',
+  async (stars) => {
+    const link = 'https://g.page/r/TestListing/review';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json({
+          name: 'Cafe',
+          number: '1',
+          amount: '15.00',
+          stars,
+          googleReviewUrl: link,
+          dishes: [],
+        }),
+      ),
+    );
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Feedback token="demo" />
+      </QueryClientProvider>,
+    );
+    expect(
+      (
+        await screen.findByRole('link', { name: 'Share on Google' })
+      ).getAttribute('href'),
+    ).toBe(link);
+    expect(screen.getByText(/We’d love to welcome you back/)).toBeTruthy();
+  },
+);

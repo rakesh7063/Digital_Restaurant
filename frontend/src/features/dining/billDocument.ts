@@ -34,7 +34,18 @@ export function billDocument(
   return `<!doctype html><html lang="en"><meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Bill #${escapeText(bill.number)}</title>
-  <style>body{font:15px system-ui;color:#123348;max-width:36rem;margin:2rem auto;padding:0 12px;overflow-wrap:anywhere}
+  <style>@page{margin:10mm}
+  body{font:11pt/1.4 system-ui;color:#183f37;max-width:145mm;margin:0 auto;overflow-wrap:anywhere}
+  h1{font: bold 20pt Georgia,serif;margin:0 0 4pt}
+  img{float:right;max-width:18%;height:auto}
+  p{margin:5pt 0}
+  tr,tfoot{break-inside:avoid}
+  thead{display:table-header-group}
+  tfoot{display:table-row-group}
+  th:not(:first-child),td:not(:first-child){white-space:nowrap}
+  table{clear:both;margin:12pt 0}
+  a{color:inherit}
+  @media(max-width:95mm){body{font-size:8pt}h1{font-size:13pt}td,th{padding:4px 1px!important}}
   table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
   td,th{padding:10px 3px;text-align:right;border-bottom:1px solid #ccdada}
   thead th:first-child,tbody td:first-child{text-align:left}tfoot tr:last-child{font-weight:bold;color:#09665f}</style>
@@ -43,6 +54,6 @@ export function billDocument(
   ${bill.createdAt ? '<p>Issued ' + new Date(bill.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST</p>' : ''}
   <strong>${bill.status === 'PAID' ? 'Paid' + (bill.payment ? ' by ' + bill.payment.method : '') : 'Unpaid · Pay at the counter'}</strong>
   <table><thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Amount</th></tr></thead>
-  <tbody>${rows}</tbody><tfoot>${totals}</tfoot></table>
-  ${bill.googleReviewUrl && /^https:\/\//.test(bill.googleReviewUrl) ? '<p><a rel="noreferrer" href="' + escapeText(bill.googleReviewUrl).replaceAll('"', '&quot;') + '">Review on Google</a></p>' : ''}</html>`;
+  <tbody>${rows}</tbody><tfoot>${totals}</tfoot></table><p>Thank you for dining with us!</p>
+</html>`;
 }

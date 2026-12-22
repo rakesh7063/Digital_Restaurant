@@ -28,19 +28,10 @@ const text = (key, name, value = '', maxLength = 100) =>
   field(key, name, 'text', value, { maxLength });
 const email = () =>
   field('email', 'Email address', 'email', '', { maxLength: 254 });
-const password = (optional) =>
-  field(
-    'password',
-    optional ? 'Reset password (optional)' : 'Password · 12 characters minimum',
-    'password',
-    '',
-    {
-      minLength: 12,
-      maxLength: 256,
-      autocomplete: 'new-password',
-      required: !optional,
-    },
-  );
+const mobile = (value = '') =>
+  field('mobile', 'Mobile number', 'tel', value, {
+    pattern: '([+]91)?[6-9][0-9]{9}',
+  });
 const destroy = (path, name) =>
   btn(
     'Delete',
@@ -270,10 +261,15 @@ function employee(row) {
       field(
         'role',
         'Role',
-        ['WAITER', 'KITCHEN_STAFF', 'CASHIER', 'MANAGER'],
+        [
+          'WAITER',
+          'KITCHEN_STAFF',
+          'CASHIER',
+          ...(has('RESTAURANT_OWNER') ? ['MANAGER'] : []),
+        ],
         row?.roles[0],
       ),
-      password(!!row),
+      mobile(row?.mobile ?? ''),
       ...(row
         ? [
             field(
@@ -290,7 +286,6 @@ function employee(row) {
     ],
     'Save account',
     (data) => {
-      if (!data.password) delete data.password;
       if (row) data.active = data.active === 'yes';
       return api(
         'staff' + (row ? '/' + row.id : ''),
@@ -302,7 +297,7 @@ function employee(row) {
 }
 export async function team() {
   const rows = await all('staff'),
-    owner = has('RESTAURANT_OWNER');
+    owner = has('RESTAURANT_OWNER') || has('MANAGER');
   return [
     box(
       'bar',
@@ -319,6 +314,7 @@ export async function team() {
             badge(r.active ? 'ACTIVE' : 'DISABLED'),
           ),
           hint(r.email),
+          hint(r.mobile ?? 'Mobile missing'),
           hint(r.roles.map(label).join(', ')),
           owner ? btn('Edit', () => employee(r)) : null,
         ),
@@ -342,7 +338,10 @@ export async function settings() {
               'Restaurant details',
               [
                 text('name', 'Name', r.name, 150),
-                field('address','Address','text',r.address || '',{maxLength:300,required:false}),
+                field('address', 'Address', 'text', r.address || '', {
+                  maxLength: 300,
+                  required: false,
+                }),
                 text('timeZone', 'IANA time zone', r.timeZone),
               ],
               'Save',
@@ -369,6 +368,9 @@ export async function platform() {
             'Create restaurant',
             [
               text('name', 'Restaurant name', '', 150),
+              text('address', 'Restaurant address', '', 300),
+              text('ownerName', 'Owner full name'),
+              mobile(),
               email(),
               field('logoUrl', 'Logo URL (optional)', 'url', '', {
                 maxLength: 2048,

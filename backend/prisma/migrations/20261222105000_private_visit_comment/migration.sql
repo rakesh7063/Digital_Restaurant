@@ -1,0 +1,1 @@
+ALTER TABLE "VisitRating" ADD COLUMN "comment" VARCHAR(500);

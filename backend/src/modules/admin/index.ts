@@ -33,6 +33,9 @@ import { Database, DatabaseModule } from '../../database/database.module';
 import { Recovery, Roles, CurrentUser, Principal } from '../auth';
 
 class Provision {
+  @Name() ownerName!: string;
+  @Name(300) address!: string;
+  @ApiProperty() @Matches(/^(?:[+]91)?[6-9][0-9]{9}$/) mobile!: string;
   @Name(150) name!: string;
   @Optional()
   @ApiProperty({ required: false, maxLength: 63 })
@@ -138,7 +141,7 @@ class AdminService {
             restaurantId: id,
             roles: { some: { role: { name: 'RESTAURANT_OWNER' } } },
           },
-          select: { email: true, active: true },
+          select: { email: true, active: true, fullName: true, mobile: true },
           orderBy: { createdAt: 'asc' },
         },
       },
@@ -245,11 +248,14 @@ class AdminService {
           data: {
             name: input.name,
             slug: input.slug,
+            address: input.address,
             logoUrl: input.logoUrl,
             settings: { create: {} },
             users: {
               create: {
                 email: input.email.toLowerCase(),
+                fullName: input.ownerName,
+                mobile: input.mobile,
                 passwordHash,
                 roles: {
                   create: { role: { connect: { name: 'RESTAURANT_OWNER' } } },

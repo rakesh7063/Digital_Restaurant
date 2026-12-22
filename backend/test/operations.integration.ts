@@ -358,7 +358,21 @@ test('concurrent retries, isolated kitchen workflow, frozen prices and single se
     as(cashier).post('payments', payment),
   ]);
   expect(paid.map((p) => p.status).sort()).toEqual([201, 409]);
-  expect((await guest.get('dining/bills')).body[0].status).toBe('PAID');
+  await guest.get('dining/bills').expect(401);
+  expect(
+    (
+      await db.tableSession.findFirstOrThrow({
+        where: { restaurantId: a, id: sessionId },
+      })
+    ).closedAt,
+  ).toBeInstanceOf(Date);
+  const receipt = (await postFeedback('receipt').expect(201)).body.bill;
+  expect(receipt).toMatchObject({
+    sessionId,
+    status: 'PAID',
+    total: bill.total,
+    items: bill.items,
+  });
   const stats = async () =>
     (await as(owner).get('feedback/dashboard').expect(200)).body.dishes.find(
       (d: { id: string }) => d.id === item.id,
@@ -441,12 +455,10 @@ test('concurrent retries, isolated kitchen workflow, frozen prices and single se
   ).toBe('UPI-123');
   await as(foreign).get(lookup).expect(200, []);
   await as(waiter).get(lookup).expect(403);
-  expect(
-    (await guest.get('dining/bills')).body[0].payment.reference,
-  ).toBeUndefined();
+  expect(receipt.payment.reference).toBeUndefined();
   await as(cashier)
     .post('tables/sessions/' + sessionId + '/close')
-    .expect(204);
+    .expect(404);
   const googleReviewUrl = 'https://g.page/r/TestPlace/review';
   const configure = (url: string) =>
     api()
@@ -471,12 +483,32 @@ test('concurrent retries, isolated kitchen workflow, frozen prices and single se
     const notification = new Promise((resolve) =>
       socket.once('complaint', resolve),
     );
-    await postFeedback('rating', { stars: 2 }).expect(201);
+    await postFeedback('rating', { stars: 2, comment: 'x'.repeat(501) }).expect(
+      400,
+    );
+    await postFeedback('rating', {
+      stars: 2,
+      comment: '  Private note about dinner  ',
+    }).expect(201);
     await notification;
   } finally {
     socket.disconnect();
   }
   await postFeedback('rating', { stars: 5 }).expect(409);
+  expect((await as(owner).get('feedback/dashboard')).body.cases).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        billId: bill.id,
+        comment: 'Private note about dinner',
+      }),
+    ]),
+  );
+  expect(
+    JSON.stringify((await as(foreign).get('feedback/dashboard')).body),
+  ).not.toContain('Private note about dinner');
+  expect(JSON.stringify((await postFeedback('receipt')).body)).not.toContain(
+    'Private note about dinner',
+  );
   expect((await postFeedback('receipt')).body.googleReviewUrl).toBe(
     googleReviewUrl,
   );
@@ -584,6 +616,9 @@ test('only platform administrator can provision a tenant', async () => {
   const row = await as(admin)
     .post('admin/restaurants', {
       name: 'Demo',
+      ownerName: 'Test Owner',
+      mobile: '9876543210',
+      address: 'Test Road',
       email: randomUUID() + '@example.com',
     })
     .expect(201);
@@ -613,6 +648,9 @@ test('platform provisioning, suspension, trial reporting and reactivation stay i
     .expect(403);
   const before = await summary();
   const details = {
+    ownerName: 'Test Owner',
+    mobile: '9876543210',
+    address: 'Test Road',
     email: randomUUID() + '@example.com',
     logoUrl: 'https://example.com/logo.png',
     name: 'Local cafe',
@@ -645,7 +683,12 @@ test('platform provisioning, suspension, trial reporting and reactivation stay i
   const path = base + '/' + id;
   const get = async () => (await as(admin).get(path).expect(200)).body;
   expect((await get()).owners).toEqual([
-    { email: details.email, active: true },
+    {
+      email: details.email,
+      active: true,
+      fullName: details.ownerName,
+      mobile: details.mobile,
+    },
   ]);
   await as(admin)
     .post(base, { ...details, email: randomUUID() + '@example.com' })
@@ -666,6 +709,37 @@ test('platform provisioning, suspension, trial reporting and reactivation stay i
   await change(setupKey, randomUUID()).expect(400);
   const { body: creds } = await login().expect(200);
   await as(creds.accessToken).get(base).expect(403);
+  await as(creds.accessToken)
+    .get('staff/me')
+    .expect(200)
+    .expect(({ body }) => expect(body.mobile).toBe(details.mobile));
+  const employee = {
+    email: randomUUID() + '@example.com',
+    role: 'WAITER',
+    displayName: 'Test waiter',
+    mobile: '9123456789',
+  };
+  await as(creds.accessToken)
+    .post('staff', { ...employee, mobile: '123' })
+    .expect(400);
+  const created = await as(creds.accessToken)
+    .post('staff', employee)
+    .expect(201);
+  expect(created.body.invitationSent).toBe(true);
+  const staffKey = await mail.next(employee.email);
+  await change(staffKey).expect(204);
+  await change(staffKey).expect(400);
+  expect(
+    await verify(
+      (
+        await db.user.findUniqueOrThrow({
+          where: { restaurantId_id: { restaurantId: id, id: created.body.id } },
+        })
+      ).passwordHash,
+      password,
+    ),
+  ).toBe(true);
+
   await db.menuCategory.create({
     data: { restaurantId: id, id, name: 'Category' },
   });

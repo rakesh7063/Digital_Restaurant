@@ -66,7 +66,7 @@ async function main() {
     await manager
       .locator('#fields input[name=email]')
       .fill('test-' + randomUUID() + '@example.com');
-    await manager.locator('#fields input[name=password]').fill(randomUUID());
+    await manager.locator('#fields input[name=mobile]').fill('9876543210');
     await click(manager, 'Save account');
     await manager.getByText('Test Waiter', { exact: true }).waitFor();
     await click(manager, 'Menu');
@@ -139,8 +139,10 @@ async function main() {
     await click(manager, 'Reports');
     await manager.getByText('₹251.00', { exact: true }).first().waitFor();
     await click(manager, 'Tables');
-    await click(manager, 'Close session');
-    await manager.locator('#submit').click();
+    assert.equal(
+      await manager.getByRole('button', { name: 'Close session' }).count(),
+      0,
+    );
     await manager
       .locator('.card')
       .filter({ hasText: 'Garden 1' })

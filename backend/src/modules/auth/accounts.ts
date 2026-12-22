@@ -12,6 +12,8 @@ type StaffRole = (typeof staffRoles)[number];
 export const staffIdentity = {
   id: true,
   email: true,
+  mobile: true,
+  createdAt: true,
   active: true,
   roles: { select: { role: { select: { name: true } } } },
 };
@@ -27,11 +29,13 @@ export class StaffAccounts {
     email: string,
     passwordHash: string,
     role: StaffRole,
+    mobile: string,
   ) {
     return tx.user.create({
       data: {
         restaurantId,
         email: email.toLowerCase(),
+        mobile,
         passwordHash,
         roles: { create: { role: { connect: { name: role } } } },
       },
@@ -42,10 +46,13 @@ export class StaffAccounts {
     tx: Prisma.TransactionClient,
     restaurantId: string,
     id: string,
-    changes: { active?: boolean; role?: StaffRole; passwordHash?: string },
+    changes: { active?: boolean; role?: StaffRole; mobile?: string },
+    ownerAccess: boolean,
   ) {
-    const { active, role, passwordHash } = changes;
-    const permitted: RoleName[] = [...staffRoles];
+    const { active, role, mobile } = changes;
+    const permitted: RoleName[] = staffRoles.filter(
+      (r) => ownerAccess || r !== 'MANAGER',
+    );
     // Restrict the write itself so owner and platform accounts remain protected.
     const result = await tx.user.updateMany({
       where: {
@@ -55,9 +62,9 @@ export class StaffAccounts {
       },
       data: {
         active,
-        passwordHash,
+        mobile,
         updatedAt: new Date(),
-        ...(active === false || passwordHash
+        ...(active === false
           ? { resetDigest: null, resetExpiresAt: null }
           : {}),
       },
@@ -69,7 +76,7 @@ export class StaffAccounts {
       await tx.userRole.deleteMany({ where: owner });
       await tx.userRole.create({ data: { ...owner, roleId: target.id } });
     }
-    if (active === false || passwordHash) {
+    if (active === false) {
       await tx.refreshToken.updateMany({
         where: { ...owner, revokedAt: null },
         data: { revokedAt: new Date() },

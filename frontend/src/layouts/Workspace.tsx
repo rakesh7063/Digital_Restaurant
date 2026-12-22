@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { RestaurantBrand } from '@/components/RestaurantBrand';
 import { StaffChannel } from '@/lib/useStaffUpdates';
 import { useAlerts } from '@/features/notifications/Alerts';
@@ -39,6 +40,42 @@ export default function Workspace(props: Props) {
     <StaffChannel enabled={props.area.layout !== 'Platform'}>
       <Content {...props} />
     </StaffChannel>
+  );
+}
+function MyContact({ scope }: { scope: string[] }) {
+  const [shown, setShown] = useState(false);
+  const me = useQuery({
+    queryKey: [...scope, 'self-contact'],
+    enabled: shown,
+    queryFn: () =>
+      staff(
+        'staff/me',
+        z.object({
+          fullName: z.string().nullable(),
+          mobile: z.string().nullable(),
+          email: z.string(),
+        }),
+      ),
+  });
+  return (
+    <details
+      className="px-4 py-3 text-sm text-white break-words"
+      onToggle={(e) => setShown(e.currentTarget.open)}
+    >
+      <summary className="cursor-pointer">My contact details</summary>
+      {shown &&
+        (me.data ? (
+          <div className="mt-2">
+            <p>{me.data.fullName}</p>
+            <p>{me.data.email}</p>
+            <p>{me.data.mobile ?? 'Mobile missing'}</p>
+          </div>
+        ) : me.error ? (
+          'Contact unavailable'
+        ) : (
+          'Loading…'
+        ))}
+    </details>
   );
 }
 function Content({ user, area, links }: Props) {
@@ -102,6 +139,7 @@ function Content({ user, area, links }: Props) {
           {link.title}
         </NavLink>
       ))}
+      {area.layout !== 'Platform' && <MyContact scope={scope} />}
     </nav>
   );
   if (full) {

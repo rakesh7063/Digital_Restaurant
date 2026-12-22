@@ -1,12 +1,22 @@
+import { ApiError } from '@/lib/api';
+import { confirmPaidReceipt } from './api';
 import { RestaurantBrand } from '@/components/RestaurantBrand';
 import { DishArt, StageArt } from './Art';
 import { download } from '@/lib/download';
-import { billDocument } from './billDocument';
 import type { Selection } from './api';
 import { Dietary } from '@/components/Dietary';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Minus, Plus, Search, ShoppingBag } from 'lucide-react';
+import {
+  Check,
+  Minus,
+  Plus,
+  Search,
+  ShoppingBag,
+  Star,
+  Flame,
+  Download,
+} from 'lucide-react';
 import { Button, Card, Input } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { inr, type Cart, type Menu, type Order, type Bill } from './api';
@@ -236,7 +246,7 @@ export function Catalog({
           onChange={(e) => setSearch(e.target.value)}
         />
       </div>
-      <div className="flex gap-2 overflow-x-auto p-1">
+      <div className="dish-picks" role="group" aria-label="Menu highlights">
         {(['bestSeller', 'topRated'] as const).map((key) => (
           <Button
             key={key}
@@ -244,14 +254,29 @@ export function Catalog({
             aria-pressed={filter === key}
             onClick={() => filterBy(filter === key ? null : key)}
           >
+            {key === 'bestSeller' ? (
+              <Flame size={16} aria-hidden />
+            ) : (
+              <Star size={16} aria-hidden />
+            )}
             {key === 'bestSeller' ? 'Best Sellers' : 'Top Rated'}
           </Button>
         ))}
+      </div>
+      <div
+        className="dish-categories"
+        role="group"
+        aria-label="Menu categories"
+      >
         {[{ name: 'All', id: '' }, ...menu.categories].map((c) => (
           <Button
             key={c.id}
-            aria-pressed={c.id === category}
-            variant={c.id === category ? 'default' : 'outline'}
+            aria-pressed={c.id === category && (!!category || !filter)}
+            variant={
+              c.id === category && (!!category || !filter)
+                ? 'default'
+                : 'outline'
+            }
             className="shrink-0 rounded-full"
             onClick={() => {
               setCategory(c.id);
@@ -271,7 +296,9 @@ export function Catalog({
       )}
       {groups.map((c) => (
         <section key={c.id}>
-          <h2 className="mb-3 text-xl font-bold text-primary">{c.name}</h2>
+          <h2 className="menu-heading mb-3 text-xl font-bold text-primary">
+            {c.name}
+          </h2>
           <div className="space-y-3">
             {c.items.map((item) => (
               <Card key={item.id} className="menu-dish rounded-3xl p-5">
@@ -626,47 +653,84 @@ export function Tracking({ order }: { order: Order }) {
   );
 }
 export function Receipt({
+  closed = false,
+  token,
   bill,
   restaurant,
   address,
   logoUrl,
   table,
 }: {
+  closed?: boolean;
+  token: string;
   bill: Bill;
   restaurant: string;
   address?: string;
   logoUrl?: string;
   table: string;
 }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, warn] = useState('');
+  const secure = window.isSecureContext;
+  async function output() {
+    if (!secure) return;
+    setBusy(true);
+    warn('');
+    try {
+      if (!(await confirmPaidReceipt(token, bill, closed)))
+        throw new ApiError(401);
+      const bytes = await (
+        await import('./receiptPdf')
+      ).receiptPdf(bill, restaurant, table, address, logoUrl);
+      download(
+        'bill-' + bill.number + '.pdf',
+        new Uint8Array(bytes).buffer,
+        'application/pdf',
+      );
+    } catch (e) {
+      warn(
+        e instanceof ApiError && [401, 403, 404].includes(e.status)
+          ? 'Receipt access has expired. Ask the cashier for a receipt.'
+          : 'Could not prepare your receipt. Check your connection and try again.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
-    <Card className="space-y-4">
-      <RestaurantBrand address={address} logoUrl={logoUrl}>
-        <strong>{restaurant}</strong>
-      </RestaurantBrand>
+    <Card className="mx-auto max-w-lg space-y-4">
+      <header>
+        <RestaurantBrand address={address} logoUrl={logoUrl}>
+          <strong>{restaurant}</strong>
+        </RestaurantBrand>
+      </header>
       <h2 className="text-xl font-bold">Bill #{bill.number}</h2>
       <Lines data={bill} />
-      <Button
-        type="button"
-        onClick={() =>
-          download(
-            'bill-' + bill.number + '.html',
-            billDocument(bill, restaurant, table, address, logoUrl),
-            'text/html;charset=utf-8',
-          )
-        }
-      >
-        Download bill
-      </Button>
-      <p className="text-sm text-muted">
-        Open the saved bill in your browser to print or save as PDF.
-      </p>
+      {bill.status === 'PAID' && (
+        <>
+          <Button
+            type="button"
+            className="w-full"
+            disabled={busy || !secure}
+            onClick={output}
+          >
+            <Download size={17} />{' '}
+            {busy ? 'Preparing your receipt…' : 'Download bill PDF'}
+          </Button>
+          <p className="text-sm text-muted">
+            {secure
+              ? 'Available in this tab for 24 hours after payment.'
+              : 'This connection is insecure. For a PDF, use a trusted HTTPS connection from check-in or ask the cashier for a copy.'}
+          </p>
+          {problem && <p role="alert">{problem}</p>}
+        </>
+      )}
       <p role="status" className="font-semibold text-accent">
         {bill.payment ? 'Paid by ' + bill.payment.method : 'Pay at the counter'}
       </p>
-      <p className="text-sm text-muted">
-        Payments are recorded manually by staff. This page does not collect
-        money.
-      </p>
+      {bill.status === 'OPEN' && (
+        <p className="text-sm text-muted">Please pay the cashier directly.</p>
+      )}
     </Card>
   );
 }

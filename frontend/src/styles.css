@@ -2,11 +2,11 @@
 @import 'tailwindcss' source('./');
 @theme {
   --font-sans: 'Inter Variable', sans-serif;
-  --color-primary: #13334a;
+  --color-primary: #153e3c;
   --color-accent: #0f766e;
-  --color-background: #f5f8f7;
-  --color-foreground: #243747;
-  --color-border: #d3e0df;
+  --color-background: #faf7f0;
+  --color-foreground: #233a37;
+  --color-border: #deded2;
   --color-ring: #0f766e;
   --color-muted: #526879;
 }
@@ -35,4 +35,25 @@
   svg {
     @apply shrink-0;
   }
+}
+
+@layer base {
+  body {
+    background-image:
+      linear-gradient(#fffcf5ba, #fffcf5ba), url('./table-linen.svg');
+  }
+  aside.bg-primary,
+  header.bg-primary,
+  footer.bg-primary,
+  .restaurant-banner {
+    background-image:
+      linear-gradient(110deg, #122f30ee, #1b554ad9), url('./table-linen.svg');
+  }
+  main > header.bg-white {
+    border-bottom: 2px solid #e7d5b5;
+  }
+}
+.market-hero {
+  background-image:
+    linear-gradient(110deg, #fff9edb8, #f5f4df57), url('./table-linen.svg');
 }

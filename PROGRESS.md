@@ -300,3 +300,31 @@ The placement-only CSV excluded earlier orders paid today. Paid dishes now defau
 - PASSED locally. Built-in browser workflow and React Edge tests covering post-closure dish rating, owner complaint transitions, QR decoding and public menu permissions. Fixed an ambiguous onboarding name selector by asserting both header and QR names. Vite reported transient socket resets during navigation. No tests disabled.
 - CI baseline PASSED on main and render-demo. See GitHub Actions for the feature branch result after push.
 - MANUAL VERIFICATION REQUIRED for physical phones, printing and the real Google destination. The owner confirms the listing. No external Google ownership lookup, live deployment or production migration performed.
+
+## 2026-12-21 — Mobile menu and paid receipt UI
+
+- PASSED locally — Frontend lint, type checking, 73 unit tests, production build, backend build and React Playwright suite with isolated migrated PostgreSQL. Vite reported a large bundle and transient WebSocket resets during navigation. All browser checks completed.
+- PASSED locally — Menu filters at 320–1440 px, restaurant styling, paid-only print and PDF with session revalidation, Google link in receipts and hidden actions after closure. Inspected HTML print layout and rendered PDF. A 90-line sample spanned five pages.
+- MANUAL VERIFICATION REQUIRED — Physical phones, printer and each restaurant’s real Google listing. External logos require cross-origin permission for PDF embedding.
+- Local changes only. No API or schema changes. Backend unit and integration suites were not rerun for this UI change.
+
+## 2026-12-22 — Automatic settlement and private onboarding
+
+- PASSED locally — Exact full payment atomically records payment, releases the table and resolves pending service requests. Unpaid and duplicate submissions are rejected. Guest ordering credentials stop working. The original React guest tab can reload, print, download, review and rate its own paid items for 24 hours after payment, subject to a seven-day proof expiry from check-in. This replaces the earlier before-closure restriction.
+- PASSED locally — Restaurant address, owner name and Indian mobile on provisioning, private owner settings, staff mobile and joining date, role-scoped roster and self contact. Owners manage managers. Managers manage operational staff only. Invitations use private single-use setup email. Audit entries and deactivation revocation verified. Existing accounts retain their credentials and can fill missing contacts.
+- PASSED — Node 24 backend npm ci, Prisma generation and migration on isolated PostgreSQL, builds and lint/type checks, backend unit 16/16, PostgreSQL integration 61/61, frontend unit 73/73, service browser and React Playwright suites. Final Playwright exit 0. Fixed a stale-quote test race and immediate receipt refresh on server disconnect. Kept authentication rate limits intact and verified invitations with the local SMTP inbox.
+- PASSED — Rebuilt local Docker API, verified 20261222090000_account_contacts and database readiness. Local React preview on 127.0.0.1:4173. Vite large bundle warning and test inbox module warning remain.
+- MANUAL VERIFICATION REQUIRED — Real mail delivery, physical devices and printers. Remote rollout and CI for these changes have not run. No changes to Render or Supabase.
+
+## 2026-12-22 — Private visit comments and mobile receipt experience
+
+- PASSED locally — Animated payment, dish rating and restaurant farewell with reduced-motion support. Optional private owner note up to 500 characters for any score. Existing complaint process retained. Google posting remains customer-controlled, with a single optional link after completion or Skip. No guest print button and no review prompt in the PDF. Cashier printing retained.
+- PASSED — Node 24 npm ci, Prisma generation and migration on isolated PostgreSQL, builds, lint, type checks, backend 16 unit and 61 integration tests, frontend 79 tests, service browser and full React Playwright workflows. An intermediate browser run lost its preview during a rebuild. The complete run against the final build exited 0. Nonblocking Vite bundle and test inbox module warnings remain.
+- PASSED — Local Docker migration 20261222105000_private_visit_comment and health, both local preview entry points current. Visually checked 360px sample screens and a sample PDF download on an isolated HTTPS preview using an explicitly pinned test certificate.
+- MANUAL VERIFICATION REQUIRED — Trusted HTTPS on the phone from check-in and real Android/iPhone downloads. HTTP LAN downloads are disabled with an explanation. No cloud rollout or external Google posting performed.
+
+## 2026-12-22 — Optional Share on Google
+
+- PASSED locally — A submitted note can be previewed and copied with explicit opt-in before the guest opens Google. Skip, no note or refresh leaves the link available without a clipboard action. Permission denial offers manual selection. No private text is included in the destination.
+- PASSED — Frontend lint, type checking, build, 79 unit tests, full React Playwright suite and phone-width smoke checks with an intercepted review destination and simulated clipboard. Both existing previews serve the updated build. Vite emitted transient socket reset and bundle-size warnings.
+- MANUAL VERIFICATION REQUIRED — Actual phone clipboard and Google handoff with the restaurant’s trusted HTTPS domain. No public review posted. Frontend only, no backend or database changes for sharing.

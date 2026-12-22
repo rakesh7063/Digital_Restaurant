@@ -1,3 +1,5 @@
+import { inbox } from './inbox';
+let mail: Awaited<ReturnType<typeof inbox>>;
 import { INestApplication } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { hash } from 'argon2';
@@ -33,7 +35,7 @@ function as(token: string) {
 }
 const employee = (role = 'WAITER') => ({
   email: email(),
-  password,
+  mobile: '9876543210',
   role,
   displayName: 'Anjana',
 });
@@ -42,8 +44,13 @@ async function category(token: string, name: string = randomUUID()) {
     .body.id as string;
 }
 beforeAll(async () => {
+  mail = await inbox();
   app = await createApp(
-    validate({ ...fixture, DATABASE_URL: process.env.DATABASE_URL }),
+    validate({
+      ...fixture,
+      ...mail.settings,
+      DATABASE_URL: process.env.DATABASE_URL,
+    }),
   );
   await app.init();
   db = app.get(Database);
@@ -72,15 +79,22 @@ beforeAll(async () => {
   async function staff(role: string) {
     const input = employee(role);
     await as(owner).post('staff').send(input).expect(201);
+    await api()
+      .post('/api/v1/auth/reset-password')
+      .send({ token: await mail.next(input.email), password })
+      .expect(204);
     return (await login(input.email).expect(200)).body.accessToken;
   }
+  await as(owner).post('staff').send(employee('CASHIER')).expect(201);
   manager = await staff('MANAGER');
   waiter = await staff('WAITER');
 });
 afterAll(async () => {
+  await mail?.close();
   const where = { restaurantId: { in: [a, b] } };
   if (db)
     await db.$transaction([
+      db.auditLog.deleteMany({ where }),
       db.menuItem.deleteMany({ where }),
       db.menuCategory.deleteMany({ where }),
       db.user.deleteMany({ where }),
@@ -161,11 +175,51 @@ test('staff roster is paginated, scoped and owner managed', async () => {
   expect(page.body.items).toHaveLength(1);
   const id = page.body.items[0].id;
   await as(waiter).get('staff').expect(403);
-  await as(manager).post('staff').send(employee()).expect(403);
+  await as(manager).post('staff').send(employee('MANAGER')).expect(403);
+  const other = (await as(owner).get('staff')).body.items.find(
+    (x: { roles: string[] }) => x.roles.includes('MANAGER'),
+  );
   await as(manager)
-    .patch('staff/' + id)
+    .get('staff/' + other.id)
+    .expect(404);
+  await as(manager)
+    .patch('staff/' + other.id)
     .send({ active: false })
     .expect(403);
+  const person = (await as(manager).post('staff').send(employee()).expect(201))
+    .body;
+  await as(manager)
+    .patch('staff/' + person.id)
+    .send({ active: false })
+    .expect(200);
+  await as(manager)
+    .patch('staff/' + id)
+    .send({ role: 'MANAGER' })
+    .expect(403);
+  await as(waiter).get('staff/me').expect(200);
+  await as(owner)
+    .patch('staff/me')
+    .send({ fullName: 'Test Owner', mobile: '9876543210' })
+    .expect(200);
+  const history = await as(manager).get('reports/audit').expect(200);
+  expect(history.body).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        action: 'OWNER_CONTACT_UPDATED',
+        actor: { email: 'Restaurant team' },
+      }),
+    ]),
+  );
+  expect(JSON.stringify(history.body)).not.toContain('@');
+  await as(manager)
+    .patch('staff/me')
+    .send({ fullName: 'Wrong', mobile: '9876543210' })
+    .expect(403);
+
+  await as(manager)
+    .patch('staff/' + id)
+    .send({ active: true })
+    .expect(200);
   await as(foreign)
     .get('staff/' + id)
     .expect(404);
@@ -180,28 +234,40 @@ test('staff roster is paginated, scoped and owner managed', async () => {
     }),
   ).rejects.toMatchObject({ code: 'P2003' });
 });
-test('owner can change role and reset password, disabling revokes sessions permanently', async () => {
+test('owner can change role but cannot set passwords, disabling revokes sessions permanently', async () => {
   const input = employee();
   const { body } = await as(owner).post('staff').send(input).expect(201);
   const path = 'staff/' + body.id;
   expect(body).toEqual({
     id: expect.any(String),
     email: input.email,
+    mobile: input.mobile,
+    joinedAt: expect.any(String),
+    invitationSent: true,
     roles: ['WAITER'],
     displayName: 'Anjana',
     active: true,
   });
   await as(owner).post('staff').send(input).expect(409);
+  await login(input.email).expect(401);
+  const token = await mail.next(input.email);
+  await api()
+    .post('/api/v1/auth/reset-password')
+    .send({ token, password })
+    .expect(204);
+  await api()
+    .post('/api/v1/auth/reset-password')
+    .send({ token, password })
+    .expect(400);
   const initial = (await login(input.email).expect(200)).body;
   await as(owner)
     .patch(path)
     .send({ role: 'MANAGER', displayName: 'Asha' })
     .expect(200);
   await as(initial.accessToken).get('staff').expect(200);
-  const next = randomUUID();
-  await as(owner).patch(path).send({ password: next }).expect(200);
-  await as(initial.accessToken).get('auth/me').expect(401);
-  await login(input.email).expect(401);
+  const next = password;
+  await as(owner).patch(path).send({ password: next }).expect(400);
+  await as(initial.accessToken).get('auth/me').expect(200);
   const session = (await login(input.email, next).expect(200)).body;
   await as(owner).patch(path).send({ active: false }).expect(200);
   await login(input.email, next).expect(401);
@@ -319,10 +385,10 @@ test('a password change between verification and session creation rejects the st
   const created = await as(owner).post('staff').send(input).expect(201);
   const repo = app.get(AuthRepository);
   const prior = await repo.credentials(input.email);
-  await as(owner)
-    .patch('staff/' + created.body.id)
-    .send({ password: randomUUID() })
-    .expect(200);
+  await db.user.updateMany({
+    where: { restaurantId: a, id: created.body.id },
+    data: { passwordHash: await hash(randomUUID()) },
+  });
   await expect(
     repo.create(
       a,

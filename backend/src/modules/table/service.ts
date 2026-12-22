@@ -129,7 +129,7 @@ export class TableService {
     );
     const feedbackToken = this.jwt.sign(
       { tenant: session.table.restaurantId, sub: session.id },
-      { audience: 'paid-feedback', issuer: 'restaurant-api', expiresIn: '25h' },
+      { audience: 'paid-feedback', issuer: 'restaurant-api', expiresIn: '7d' },
     );
     return {
       ...sessionView(session),

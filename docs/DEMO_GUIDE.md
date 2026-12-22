@@ -19,7 +19,7 @@ For an optional platform administrator in development, run `docker compose exec 
 4. On Kitchen, select **Start cooking**, then **Mark ready**. The guest sees the status and the waiter sees a ready order. Select **Mark served** on Floor.
 5. The diner can request the bill. On Counter, issue a bill for the table. All non-declined orders must be served. Issuing stops further ordering for that session.
 6. Record a simulated full cash, UPI or card payment. This records money received elsewhere. No external payment is initiated. View or print the receipt. Check the paid status on the guest screen.
-7. Check Reports for sales, orders, dishes and activity. Use Tables to close the session after the guests leave. A new guest starts with an empty cart.
+7. Check Reports for sales, orders, dishes and activity. Confirm full payment has already released the table. In the React app, refresh the original guest tab to download the receipt and rate the visit. A new guest starts with an empty cart.
 8. To demonstrate management, try changing availability in Menu, creating a staff account in Team and editing the restaurant in Settings.
 
 ## Phone and network

@@ -12,16 +12,10 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { DatabaseModule } from '../../database/database.module';
 import { Page } from '../../common/input';
-import {
-  AccountsModule,
-  Roles,
-  CurrentTenant,
-  CurrentUser,
-  Principal,
-} from '../auth';
+import { AccountsModule, Roles, CurrentUser, Principal } from '../auth';
 import { StaffService } from './service';
 import { StaffRepository } from './repository';
-import { NewStaff, EditStaff } from './dto';
+import { Contact, NewStaff, EditStaff } from './dto';
 
 @ApiBearerAuth()
 @ApiTags('Staff')
@@ -29,28 +23,35 @@ import { NewStaff, EditStaff } from './dto';
 @Roles('RESTAURANT_OWNER', 'MANAGER')
 class StaffController {
   constructor(private service: StaffService) {}
-  @Get() list(@CurrentTenant() t: string, @Query() page: Page) {
-    return this.service.list(t, page);
+  @Get() list(@CurrentUser() actor: Principal, @Query() page: Page) {
+    return this.service.list(actor, page);
+  }
+  @Roles('RESTAURANT_OWNER', 'MANAGER', 'CASHIER', 'KITCHEN_STAFF', 'WAITER')
+  @Get('me')
+  mine(@CurrentUser() actor: Principal) {
+    return this.service.mine(actor);
+  }
+  @Roles('RESTAURANT_OWNER') @Patch('me') contact(
+    @CurrentUser() actor: Principal,
+    @Body() input: Contact,
+  ) {
+    return this.service.contact(actor, input);
   }
   @Get(':id') get(
-    @CurrentTenant() t: string,
+    @CurrentUser() actor: Principal,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.service.get(t, id);
+    return this.service.get(actor, id);
   }
-  @Roles('RESTAURANT_OWNER') @Post() create(
-    @CurrentTenant() t: string,
-    @Body() body: NewStaff,
-  ) {
-    return this.service.create(t, body);
+  @Post() create(@CurrentUser() actor: Principal, @Body() body: NewStaff) {
+    return this.service.create(actor, body);
   }
-  @Roles('RESTAURANT_OWNER') @Patch(':id') edit(
-    @CurrentTenant() t: string,
+  @Patch(':id') edit(
     @CurrentUser() actor: Principal,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: EditStaff,
   ) {
-    return this.service.edit(t, actor.id, id, body);
+    return this.service.edit(actor, id, body);
   }
 }
 @Module({

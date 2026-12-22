@@ -18,6 +18,8 @@ const dish = category.extend({
 const member = z.object({
   id: z.uuid(),
   displayName: str,
+  mobile: str.nullish(),
+  joinedAt: str.optional(),
   email: str,
   active: z.boolean(),
   roles: str.array(),
@@ -42,11 +44,19 @@ export const inventory = async () => {
 export const tables = () => pages('tables', table);
 export const roster = () => pages('staff', member);
 export const settings = async () => {
-  const [restaurant, billing] = await Promise.all([
+  const [restaurant, billing, contact] = await Promise.all([
     staff('restaurant', profile),
     staff('restaurant/billing', rates),
+    staff(
+      'staff/me',
+      z.object({
+        fullName: str.nullable(),
+        mobile: str.nullable(),
+        email: str,
+      }),
+    ),
   ]);
-  return { restaurant, billing };
+  return { restaurant, billing, contact };
 };
 const sales = z.object({
   revenue: money,

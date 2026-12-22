@@ -1,3 +1,10 @@
+import { Buffer } from 'node:buffer';
+import {
+  PDFDocument,
+  PDFRawStream,
+  decodePDFRawStream,
+  PDFName,
+} from 'pdf-lib';
 import { readFile } from 'node:fs/promises';
 import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
@@ -117,6 +124,18 @@ export async function verifyDining(browser, base, seed, foreign, db) {
   );
   await page.goto(scan);
   await button('Start dining').waitFor();
+  for (const width of [320, 360, 390, 430, 768, 1440]) {
+    await page.setViewportSize({ width, height: 850 });
+    await fits();
+    for (const label of ['Best Sellers', 'Top Rated', 'All', 'Drinks']) {
+      const box = await button(label).boundingBox();
+      expect(box.height).toBeLessThan(58);
+      expect(
+        await button(label).evaluate((b) => b.scrollWidth <= b.clientWidth + 1),
+      ).toBe(true);
+    }
+  }
+  await page.setViewportSize({ width: 360, height: 850 });
   console.log(
     'Guest cold menu ms (simulated 4 Mbps down, 1 Mbps up, 100 ms latency)',
     Date.now() - start,
@@ -207,14 +226,33 @@ export async function verifyDining(browser, base, seed, foreign, db) {
     where: { restaurantId: seed.restaurantId, name: 'Masala Dosa' },
   });
   const update = (data) => staff('menu/items/' + item.id, data, 'PATCH');
-  await update({ price: '130.00' });
-  await button('Place order').click();
+  // Change the menu after the guest submits the quote, before the API receives it.
+  // A background cart refresh cannot then race the button click.
+  async function submitStale(change) {
+    const url = '**/api/v1/dining/orders';
+    const intercept = async (route) => {
+      if (route.request().method() === 'POST') await update(change);
+      await route.continue();
+    };
+    await page.route(url, intercept);
+    try {
+      const conflict = page.waitForResponse(
+        (r) =>
+          r.url().endsWith('/api/v1/dining/orders') &&
+          r.request().method() === 'POST',
+      );
+      await button('Place order').click();
+      expect((await conflict).status()).toBe(409);
+    } finally {
+      await page.unroute(url, intercept);
+    }
+  }
+  await submitStale({ price: '130.00' });
   await expect(
     page.getByText('Subtotal', { exact: true }).locator('..'),
   ).toContainText('260.00');
   expect(await staff('orders', undefined, 'GET')).toHaveLength(0);
-  await update({ available: false });
-  await button('Place order').click();
+  await submitStale({ available: false });
   await button('Remove').click();
   await expect(page.getByText(/Your cart is empty/)).toBeVisible();
   await update({ available: true, price: '125.50' });
@@ -487,42 +525,76 @@ export async function verifyDining(browser, base, seed, foreign, db) {
   expect(bills).toHaveLength(1);
   expect(bills[0].items).toHaveLength(5);
   expect(bills[0].total).toBe('875.50');
+  await expect(button('Print bill')).toHaveCount(0);
+  await expect(button('Download bill PDF')).toHaveCount(0);
   await cashier.pay('UPI');
   await expect(page.getByText('Paid by UPI')).toBeVisible();
   const billDownload = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download bill' }).click();
-  const contents = await readFile(await (await billDownload).path(), 'utf8');
+  const file = await billDownload;
+  expect(file.suggestedFilename()).toMatch(/\.pdf$/);
+  const bytes = await readFile(await file.path());
+  expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
+  const pdf = await PDFDocument.load(bytes);
+  expect(pdf.getPageCount()).toBe(1);
+  const objects = pdf.context.enumerateIndirectObjects().map(([, obj]) => obj);
+  const commands = objects
+    .filter(
+      (obj) =>
+        obj instanceof PDFRawStream && !obj.dict.get(PDFName.of('Subtype')),
+    )
+    .map((obj) =>
+      Buffer.from(decodePDFRawStream(obj).decode()).toString('latin1'),
+    )
+    .join(' ');
+  const contents =
+    Array.from(commands.matchAll(/<([A-F0-9]+)> Tj/gi), (m) =>
+      Buffer.from(m[1], 'hex').toString('latin1'),
+    ).join(' ') +
+    objects.filter((obj) => obj.toString().includes('/URI')).join(' ');
+  await expect(button('Print bill')).toHaveCount(0);
+  await expect(page.locator('iframe[title="Printable receipt"]')).toHaveCount(
+    0,
+  );
   expect(contents).toContain('Paid by UPI');
-  expect(contents).toContain('https://g.page/r/DemoListing/review');
+  expect(contents).not.toContain('Review on Google');
+  expect(contents).not.toContain('https://g.page/r/DemoListing/review');
   await expect(page.getByText('Payment successful')).toBeVisible();
-  await expect(
-    page.getByRole('link', { name: 'Review on Google' }),
-  ).toHaveAttribute('href', 'https://g.page/r/DemoListing/review');
+  await expect(page.getByRole('link', { name: 'Share on Google' })).toHaveCount(
+    0,
+  );
   expect(contents).toContain('875.50');
   expect(contents).toContain('Garden 1');
   expect(contents).toContain('17 Demo Street');
-  expect(contents).toContain('https://brand.invalid/logo.png');
+  expect(contents).toContain('Total paid (INR)');
   await expect(page.locator('header')).toContainText('17 Demo Street');
   await expect(
     page.locator('header img[src="https://brand.invalid/logo.png"]'),
   ).toBeVisible();
   await page.reload();
-  await expect(summary.getByRole('link')).toHaveCount(5);
+  await expect(summary).toHaveCount(0);
   await expect(page.getByText('Paid by UPI')).toBeVisible();
   const day = new Date().toISOString().slice(0, 10);
   expect(
     (await staff('reports/sales?from=' + day + '&to=' + day, undefined, 'GET'))
       .revenue,
   ).toBe('875.50');
-  const garden = waiter.getByRole('button', { name: /Garden 1.*Occupied/ });
-  await expect(garden).toContainText('0 orders');
+  await expect(
+    waiter.getByRole('button', { name: /Garden 1.*Occupied/ }),
+  ).toHaveCount(0);
   await cashier.release();
   await expect(
     waiter.getByRole('button', { name: /Garden 1.*Available/ }),
   ).toBeVisible();
   await page.reload();
   await page.waitForURL(base + '/guest/rescan');
+  await expect(page.getByText('Payment successful')).toBeVisible();
+  await expect(button('Download bill PDF')).toBeVisible();
+  await expect(button('Print bill')).toHaveCount(0);
   await button('2 stars').click();
+  await page
+    .getByLabel('Note to the owner (optional)')
+    .fill('Please serve the coffee hotter.');
   await button('Submit Rating').click();
   await page
     .getByRole('group', { name: /Rate Garden Pizza/ })
@@ -531,9 +603,38 @@ export async function verifyDining(browser, base, seed, foreign, db) {
   await expect(
     page.getByRole('group', { name: /Rate Garden Pizza/ }),
   ).toHaveCount(0);
+  await button('Done').click();
+  await expect(page.getByText(/We’d love to welcome you back/)).toBeVisible();
   await expect(
-    page.getByRole('link', { name: 'Review on Google' }),
+    page.getByRole('link', { name: 'Share on Google' }),
   ).toHaveAttribute('href', 'https://g.page/r/DemoListing/review');
+  const consent = page.getByLabel('Copy my note when I share');
+  await expect(consent).not.toBeChecked();
+  await consent.check();
+  await expect(page.getByLabel('Your note', { exact: true })).toHaveValue(
+    'Please serve the coffee hotter.',
+  );
+  await page.evaluate(() =>
+    Object.defineProperty(window.navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async () => {
+          throw Error('Permission denied');
+        },
+      },
+    }),
+  );
+  const share = page.getByRole('link', { name: 'Share on Google' });
+  await share.click();
+  await expect(page.getByText(/Copying was blocked/)).toBeVisible();
+  await expect(share).toHaveAttribute(
+    'href',
+    'https://g.page/r/DemoListing/review',
+  );
+  await page.reload();
+  await expect(share).toBeVisible();
+  await expect(consent).toHaveCount(0);
+  await expect(page.getByLabel('Your note', { exact: true })).toHaveCount(0);
   await waiter.getByRole('button', { name: /Window 2.*Available/ }).click();
   await action('Start session').click();
   await waiter.getByRole('button', { name: /Window 2.*Occupied/ }).click();

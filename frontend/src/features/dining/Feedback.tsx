@@ -1,6 +1,8 @@
+import { Receipt } from './Components';
+import { bill } from './api';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { CheckCircle2, Star } from 'lucide-react';
+import { CheckCircle2, Star, CookingPot, Heart, Sparkles } from 'lucide-react';
 import { z } from 'zod';
 import { ApiError, request } from '@/lib/api';
 import { inr } from '@/lib/money';
@@ -8,6 +10,9 @@ import { Card, Button } from '@/components/ui';
 import { GuestLayout } from '@/layouts/Public';
 
 const receipt = z.object({
+  bill: bill.optional(),
+  address: z.string().nullish(),
+  logoUrl: z.string().nullish(),
   name: z.string(),
   number: z.string(),
   amount: z.string(),
@@ -37,7 +42,7 @@ function Stars({
           type="button"
           aria-label={n + ' stars'}
           aria-pressed={value === n}
-          className="rounded-xl p-2 transition-transform hover:scale-110 focus-visible:outline-2"
+          className="visit-star rounded-xl p-2 transition-transform hover:scale-110 focus-visible:outline-2"
           onClick={() => onChange(n)}
         >
           <Star
@@ -51,6 +56,74 @@ function Stars({
     </div>
   );
 }
+function GoogleShare({ url, note }: { url: string; note: string }) {
+  const [copy, setCopy] = useState(false);
+  const [manual, setManual] = useState(false);
+  const [busy, setBusy] = useState(false);
+  return (
+    <section className="mt-4 space-y-3 text-sm">
+      {note && !manual && (
+        <label className="inline-flex min-h-11 items-center gap-2">
+          <input
+            type="checkbox"
+            checked={copy}
+            disabled={busy}
+            onChange={(e) => setCopy(e.target.checked)}
+            className="size-5 accent-teal-800"
+          />
+          Copy my note when I share
+        </label>
+      )}
+      {note && (copy || manual) && (
+        <div className="space-y-2">
+          {manual && (
+            <p role="status">
+              Copying was blocked. Select the text to copy it yourself, or
+              continue without it.
+            </p>
+          )}
+          <textarea
+            className="w-full rounded-xl border border-border p-3 text-base"
+            aria-label="Your note"
+            readOnly
+            rows={2}
+            value={note}
+            onFocus={(e) => e.target.select()}
+          />
+        </div>
+      )}
+      <a
+        className="mx-auto flex min-h-11 w-fit items-center rounded-xl border border-teal-700 px-5 font-semibold text-teal-800"
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={async (e) => {
+          if (!copy || !note) return;
+          e.preventDefault();
+          if (busy) return;
+          setBusy(true);
+          try {
+            await navigator.clipboard.writeText(note);
+          } catch {
+            setManual(true);
+            setCopy(false);
+            return;
+          } finally {
+            setBusy(false);
+          }
+          // Stay in this tab after awaiting clipboard permission to avoid popup blocking.
+          window.location.assign(url);
+        }}
+      >
+        {busy ? 'Copying…' : 'Share on Google'}
+      </a>
+      <p className="text-muted">
+        {copy || manual ? 'Paste your note if you like. ' : ''}Only you can
+        publish your review on Google.
+      </p>
+    </section>
+  );
+}
 export function Feedback({
   token,
   closed = false,
@@ -60,6 +133,8 @@ export function Feedback({
 }) {
   const [score, choose] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [savedNote, setSavedNote] = useState('');
+  const [comment, writeComment] = useState('');
   const [error, setError] = useState('');
   const key = 'dining:done:' + token.slice(-24);
   const [done, finish] = useState(() => sessionStorage.getItem(key) === 'yes');
@@ -71,6 +146,7 @@ export function Feedback({
   });
   function skip() {
     sessionStorage.setItem(key, 'yes');
+    document.querySelector('.visit-note')?.scrollIntoView?.({ block: 'start' });
     finish(true);
   }
   async function send(stars: number, menuItemId?: string) {
@@ -82,8 +158,14 @@ export function Feedback({
         'feedback/' + (menuItemId ? 'dish' : 'rating'),
         z.object({ saved: z.literal(true) }),
         'POST',
-        { token, stars, menuItemId },
+        {
+          token,
+          stars,
+          menuItemId,
+          comment: menuItemId ? undefined : comment.trim() || undefined,
+        },
       );
+      if (!menuItemId) setSavedNote(comment.trim());
       await q.refetch();
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) await q.refetch();
@@ -101,61 +183,115 @@ export function Feedback({
     ) : (
       <p role="status">Checking payment…</p>
     );
+  const finished = done || (!!data.stars && !data.dishes.length);
+  const phase = finished ? 'farewell' : data.stars ? 'dishes' : 'visit';
   return (
-    <Card className="mx-auto my-5 max-w-lg space-y-4 text-center [overflow-wrap:anywhere]">
-      <CheckCircle2 className="mx-auto text-teal-700" size={40} />
-      <h2 className="text-xl font-bold">Payment successful</h2>
-      <p>
-        {data.name} · Bill #{data.number}
-      </p>
-      <strong className="block text-3xl">{inr(data.amount)}</strong>
-      <p>Thank you for dining with us!</p>
-      {!done && (
-        <fieldset disabled={busy} className="min-w-0 space-y-3">
-          {!data.stars ? (
+    <>
+      <Card className="visit-note mx-auto my-4 max-w-lg overflow-hidden text-center [overflow-wrap:anywhere]">
+        <div className="visit-banner">
+          <div className="flex items-center justify-center gap-2 text-sm font-semibold">
+            <CheckCircle2 size={18} />
+            Payment successful
+          </div>
+          <strong className="block py-1 text-3xl">{inr(data.amount)}</strong>
+          <p className="text-sm">
+            {data.name} · Bill #{data.number}
+          </p>
+        </div>
+        <div key={phase} className="visit-phase space-y-3" aria-live="polite">
+          <div className="visit-emblem" aria-hidden="true">
+            <Sparkles size={18} />
+            {finished ? (
+              <Heart fill="currentColor" size={30} />
+            ) : data.stars ? (
+              <CookingPot size={32} />
+            ) : (
+              <Star fill="currentColor" size={30} />
+            )}
+            <Sparkles size={15} />
+          </div>
+          {finished ? (
             <>
-              <Stars name="Rate your visit" value={score} onChange={choose} />
-              <Button disabled={!score} onClick={() => send(score)}>
-                Submit Rating
-              </Button>{' '}
-              <Button variant="outline" onClick={skip}>
-                Skip
-              </Button>
+              <h2 className="text-2xl font-bold">
+                {data.stars
+                  ? 'Thank you for your feedback!'
+                  : 'Thank you for dining with us!'}
+              </h2>
+              <p>
+                We’d love to welcome you back to <strong>{data.name}</strong>.
+              </p>
             </>
-          ) : data.dishes.length ? (
-            <>
-              <h3 className="font-semibold">Rate your dishes · optional</h3>
-              {data.dishes.map((d) => (
-                <div key={d.id} className="border-t border-border pt-3">
-                  <strong>{d.name}</strong>
-                  <Stars
-                    name={'Rate ' + d.name}
-                    value={0}
-                    onChange={(v) => send(v, d.id)}
-                  />
-                </div>
-              ))}
-              <Button variant="outline" onClick={skip}>
-                Done
-              </Button>
-            </>
+          ) : data.stars ? (
+            <h2 className="text-xl font-bold">How was the food?</h2>
           ) : (
-            <p>Ratings saved</p>
+            <>
+              <h2 className="text-xl font-bold">How was your visit?</h2>
+              <p className="text-sm text-muted">
+                Share a private rating with {data.name}.
+              </p>
+            </>
           )}
-          {error && <p role="alert">{error}</p>}
-        </fieldset>
+        </div>
+        {!finished && (
+          <fieldset disabled={busy} className="mt-3 min-w-0 space-y-3">
+            {!data.stars ? (
+              <>
+                <Stars name="Rate your visit" value={score} onChange={choose} />
+                <label className="block text-left text-sm font-medium">
+                  Note to the owner (optional)
+                  <textarea
+                    value={comment}
+                    onChange={(e) => writeComment(e.target.value)}
+                    maxLength={500}
+                    rows={2}
+                    className="mt-2 block w-full rounded-xl border border-border bg-white p-3 text-base"
+                    placeholder="What stood out or could be better?"
+                  />
+                </label>
+                <Button disabled={!score} onClick={() => send(score)}>
+                  Submit Rating
+                </Button>{' '}
+                <Button variant="outline" onClick={skip}>
+                  Skip
+                </Button>
+              </>
+            ) : (
+              <>
+                <h3 className="font-semibold">Rate your dishes · optional</h3>
+                {data.dishes.map((d) => (
+                  <div key={d.id} className="border-t border-border pt-3">
+                    <strong>{d.name}</strong>
+                    <Stars
+                      name={'Rate ' + d.name}
+                      value={0}
+                      onChange={(v) => send(v, d.id)}
+                    />
+                  </div>
+                ))}
+                <Button variant="outline" onClick={skip}>
+                  Done
+                </Button>
+              </>
+            )}
+            {error && <p role="alert">{error}</p>}
+          </fieldset>
+        )}
+        {finished && data.googleReviewUrl && (
+          <GoogleShare url={data.googleReviewUrl} note={savedNote} />
+        )}
+      </Card>
+      {closed && data.bill && (
+        <Receipt
+          closed
+          token={token}
+          bill={data.bill}
+          restaurant={data.name}
+          table={data.bill.tableName ?? ''}
+          address={data.address ?? undefined}
+          logoUrl={data.logoUrl ?? undefined}
+        />
       )}
-      {data.googleReviewUrl && (
-        <a
-          className="block font-semibold text-teal-800 underline"
-          href={data.googleReviewUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Review on Google
-        </a>
-      )}
-    </Card>
+    </>
   );
 }
 export function ClosedVisit() {
