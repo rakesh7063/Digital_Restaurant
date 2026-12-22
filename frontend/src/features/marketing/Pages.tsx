@@ -1,12 +1,21 @@
+import { useState } from 'react';
+import pizza from './margherita.webp';
+import kitchen from './pass.webp';
+import './home.css';
 import {
   ArrowDown,
+  ArrowRight,
+  BellRing,
+  CookingPot,
+  Utensils,
+  RotateCcw,
   ChefHat,
   ChevronDown,
   QrCode,
   ReceiptText,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { Button, Card } from '@/components/ui';
+
 import { cn } from '@/lib/utils';
 import { Contact, DemoLink, wrap } from './Layout';
 import floor from './floor.png';
@@ -15,7 +24,7 @@ import phone from './customer-order.png';
 const features = [
   [
     QrCode,
-    'QR menus & live orders',
+    'QR ordering',
     'Guests scan their table code, browse dishes and track their order. They can call a waiter or request the bill from the same screen.',
   ],
   [
@@ -26,14 +35,17 @@ const features = [
   [
     ReceiptText,
     'Billing & reports',
-    'Record cash or external UPI payments, print receipts and review sales by payment method.',
+    'Record cash, card or UPI payments, print receipts and review sales by payment method.',
   ],
 ] as const;
 const steps = [
   ['Scan', 'A guest opens the menu with their phone camera.'],
   ['Order', 'The guest sends an order and the waiter checks it.'],
   ['Prepare', 'The kitchen updates the ticket and the waiter serves the food.'],
-  ['Settle', 'The cashier records payment and closes the table.'],
+  [
+    'Settle',
+    'The cashier records payment. The table opens for the next guests.',
+  ],
 ];
 const questions = [
   [
@@ -61,12 +73,13 @@ const section = 'scroll-mt-24 outline-none';
 const heading = 'text-3xl font-bold tracking-tight text-primary sm:text-4xl';
 function ProductPreview() {
   return (
-    <figure className="relative mx-auto w-full max-w-xl pt-4 pr-[9%] pb-[8%] lg:col-span-6">
-      <div className="absolute inset-0 rotate-3 rounded-[12%] bg-teal-100/70" />
+    <figure className="relative mx-auto w-full max-w-xl pt-4 pr-[9%] pb-[8%]">
+      <div className="absolute inset-0 rotate-3 rounded-[12%] bg-[#ecd6b8]" />
       <img
         width="1280"
         height="850"
         className="relative rounded-2xl border-[5px] border-primary bg-white shadow-xl"
+        loading="lazy"
         src={floor}
         alt="Dining room console showing a pending order for Garden 1"
       />
@@ -74,6 +87,7 @@ function ProductPreview() {
         width="390"
         height="850"
         className="absolute right-0 bottom-0 w-[25%] rounded-[14%/7%] border-4 border-primary shadow-xl"
+        loading="lazy"
         src={phone}
         alt="Guest phone showing the order in the kitchen"
       />
@@ -83,93 +97,129 @@ function ProductPreview() {
     </figure>
   );
 }
+
+const stages = [
+  [BellRing, 'Order received', '1 × Margherita pizza'],
+  [CookingPot, 'In the kitchen', 'Margherita in the oven'],
+  [Utensils, 'Ready to serve', 'Waiter notified'],
+  [ReceiptText, 'Payment recorded', 'Receipt available'],
+] as const;
+function OrderPreview() {
+  const [stage, setStage] = useState(0);
+  const [Icon, title, description] = stages[stage];
+  const last = stage === stages.length - 1;
+  return (
+    <aside className="order-sample" aria-label="Sample order">
+      <div className="sample-top">
+        Table 04 · Demo order{' '}
+        <span>
+          {stage + 1} / {stages.length}
+        </span>
+      </div>
+      <div className="sample-content">
+        <div key={stage} className="sample-status" aria-live="polite">
+          <Icon aria-hidden size={24} />
+          <div>
+            <strong>{title}</strong>
+            <p>{description}</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          aria-label={last ? 'Replay order' : 'Next order stage'}
+          onClick={() => setStage(last ? 0 : stage + 1)}
+        >
+          {last ? <RotateCcw size={19} /> : <ArrowRight size={20} />}
+        </button>
+      </div>
+      <div className="sample-track" aria-hidden>
+        {stages.map(([, name], i) => (
+          <span key={name} className={i <= stage ? 'lit' : ''} />
+        ))}
+      </div>
+    </aside>
+  );
+}
 export function HomePage() {
   return (
     <>
-      <div className="market-hero overflow-hidden">
-        <div
-          className={cn(
-            wrap,
-            'grid grid-cols-4 items-center gap-y-12 py-14 lg:grid-cols-12 lg:gap-x-6 lg:py-24',
-          )}
-        >
-          <div className="col-span-4 space-y-6 lg:col-span-6">
-            <p className="text-xs font-bold tracking-[.16em] text-accent uppercase">
-              Free restaurant pilot
-            </p>
-            <h1 className="max-w-xl text-[34px] leading-[1.07] tracking-[-.045em] sm:text-[52px] xl:text-[56px]">
-              Run your restaurant from{' '}
-              <span className="text-accent">one dashboard.</span>
+      <section className="supper-hero" aria-label="Restaurant management">
+        <img src={pizza} fetchPriority="high" alt="" className="supper-photo" />
+        <div className={cn(wrap, 'supper-inner')}>
+          <div className="supper-copy">
+            <p className="supper-label">Free restaurant pilot</p>
+            <h1>
+              Run your restaurant <em>in perfect sync.</em>
             </h1>
-            <p className="max-w-md leading-relaxed text-muted sm:text-lg">
-              Share your menu before guests arrive. At the table, let them
-              order, follow their dishes and download a paid receipt while your
-              team manages service.
+            <p className="supper-intro">
+              Guests order by QR code. Your waiters, kitchen and cashier see
+              each update, right through to the final bill.
             </p>
-            <div className="flex flex-wrap items-center gap-2 sm:gap-4">
+            <div className="supper-actions">
               <DemoLink />
-              <Button asChild variant="ghost" className="text-accent">
-                <Link to="/#features">
-                  Explore features <ArrowDown />
-                </Link>
-              </Button>
+              <Link to="/#features">
+                Explore features <ArrowDown size={17} />
+              </Link>
             </div>
           </div>
-          <div className="col-span-4 lg:col-span-6">
-            <ProductPreview />
-          </div>
+          <OrderPreview />
         </div>
-      </div>
+      </section>
       <section
         id="features"
         tabIndex={-1}
-        className={cn(wrap, section, 'grid gap-5 py-14 lg:grid-cols-3')}
+        className={cn(section, 'supper-features')}
         aria-label="Features"
       >
-        {features.map(([Icon, title, copy]) => (
-          <Card key={title} className="space-y-3 p-7">
-            <span className="inline-flex rounded-xl bg-teal-50 p-3 text-accent">
-              <Icon />
-            </span>
-            <h2 className="text-xl font-bold text-primary">{title}</h2>
-            <p className="leading-relaxed text-muted">{copy}</p>
-          </Card>
-        ))}
+        <div className={wrap}>
+          {features.map(([Icon, title, copy]) => (
+            <article key={title}>
+              <Icon aria-hidden size={32} strokeWidth={1.6} />
+              <h2>{title}</h2>
+              <p>{copy}</p>
+            </article>
+          ))}
+        </div>
       </section>
       <section
         id="how-it-works"
         tabIndex={-1}
-        className={cn(wrap, section, 'pb-16 pt-6')}
+        className={cn(wrap, section, 'supper-flow')}
       >
-        <h2 className={heading}>How it works</h2>
-        <ol className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {steps.map(([name, copy], i) => (
-            <li key={name} className="border-t-2 border-teal-200 pt-5">
-              <h3 className="text-xl font-bold text-primary">
-                <span className="mr-3 text-accent">0{i + 1}</span>
-                {name}
-              </h3>
-              <p className="mt-2 leading-relaxed text-muted">{copy}</p>
-            </li>
-          ))}
-        </ol>
+        <div>
+          <p className="supper-label">A table in service</p>
+          <h2 className={heading}>How it works</h2>
+          <ol>
+            {steps.map(([name, copy], i) => (
+              <li key={name}>
+                <span>0{i + 1}</span>
+                <div>
+                  <h3>{name}</h3>
+                  <p>{copy}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+        <ProductPreview />
       </section>
       <section id="pricing" tabIndex={-1} className={cn(wrap, section)}>
-        <div className="flex flex-wrap items-center justify-between gap-6 rounded-3xl bg-teal-50 p-6 sm:p-12">
+        <div className="supper-pilot">
+          <img
+            loading="lazy"
+            src={kitchen}
+            alt="A chef plating a dish at the kitchen pass"
+          />
           <div>
-            <h2 className="font-semibold text-accent">Free pilot program</h2>
-            <p className="my-4 text-primary">
-              <strong className="text-3xl tracking-tight">
-                Try it during service
-              </strong>
+            <h2 className="supper-label">Free pilot program</h2>
+            <p className="supper-title">Try it during service.</p>
+            <p>
+              We’ll set up your menu, tables and team with you. Try every
+              feature available to your role, with no subscription or automatic
+              renewal.
             </p>
-            <p className="max-w-lg text-muted">
-              Request a demo for your restaurant. We set up your team manually,
-              with all current features available to each authorized role. No
-              subscription or automatic renewal.
-            </p>
+            <DemoLink />
           </div>
-          <DemoLink />
         </div>
       </section>
       <section
@@ -194,8 +244,8 @@ export function HomePage() {
           ))}
         </div>
       </section>
-      <section className="space-y-6 bg-background px-6 py-16 text-center">
-        <h2 className={heading}>See a table through service</h2>
+      <section className="supper-close space-y-6 px-6 py-16 text-center">
+        <h2 className={heading}>Bring Table service to your restaurant</h2>
         <p className="text-muted">
           Walk through a guest order with us, from the first scan to the printed
           bill.

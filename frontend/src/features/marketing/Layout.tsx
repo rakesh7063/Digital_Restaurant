@@ -139,7 +139,7 @@ function Header() {
   );
 }
 export function MarketingLayout() {
-  const { key, hash } = useLocation();
+  const { key, hash, pathname } = useLocation();
   useEffect(() => {
     const target =
       document.getElementById(hash.slice(1)) ?? document.getElementById('main');
@@ -148,7 +148,7 @@ export function MarketingLayout() {
     else if (window.scrollY) window.scrollTo(0, 0);
   }, [key, hash]);
   return (
-    <div className="bg-white">
+    <div className={pathname === '/' ? 'restaurant-home' : 'bg-white'}>
       <a href="#main" className="sr-only focus:not-sr-only">
         Skip to content
       </a>

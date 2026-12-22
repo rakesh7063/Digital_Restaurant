@@ -328,3 +328,9 @@ The placement-only CSV excluded earlier orders paid today. Paid dishes now defau
 - PASSED locally — A submitted note can be previewed and copied with explicit opt-in before the guest opens Google. Skip, no note or refresh leaves the link available without a clipboard action. Permission denial offers manual selection. No private text is included in the destination.
 - PASSED — Frontend lint, type checking, build, 79 unit tests, full React Playwright suite and phone-width smoke checks with an intercepted review destination and simulated clipboard. Both existing previews serve the updated build. Vite emitted transient socket reset and bundle-size warnings.
 - MANUAL VERIFICATION REQUIRED — Actual phone clipboard and Google handoff with the restaurant’s trusted HTTPS domain. No public review posted. Frontend only, no backend or database changes for sharing.
+
+## 2026-12-22 — Public landing page redesign
+
+- Updated the homepage with two locally served, generated WebP images, a four-stage sample order, animated transitions, the original product screenshots and free pilot invitation. The interactive sample creates no orders.
+- PASSED locally — Frontend lint, type checking, production build, 79 unit tests and full React Playwright suite using disposable PostgreSQL and a test inbox. Marketing checks covered demo progression, replay, navigation and enquiry submission at 360, 768 and 1440 px. Verified no horizontal overflow at 320, 360, 768, 1024 and 1440 px and checked reduced motion in Edge.
+- Both local previews served the current build. Nonblocking bundle size and transient proxy warnings remain. No backend changes or remote deployment. Physical device review remains manual.

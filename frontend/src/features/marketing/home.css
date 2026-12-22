@@ -1,0 +1,512 @@
+.restaurant-home {
+  --amber: #ffb755;
+  --paper: #fffaf1;
+  --roast: #1b120e;
+  --copper: #a04718;
+  --display: Georgia, 'Times New Roman', serif;
+  background: var(--paper);
+  color: var(--roast);
+}
+.restaurant-home > header,
+.restaurant-home > footer,
+.restaurant-home #public-nav {
+  background: #130d0a;
+  border-color: #ffffff20;
+  color: var(--paper);
+}
+.restaurant-home > header > div {
+  gap: 8px;
+}
+.restaurant-home > header a[href='/'] > span,
+.restaurant-home footer a[href='/'] > span {
+  font: bold 1.6rem var(--display);
+  letter-spacing: -0.045em;
+}
+.restaurant-home a[href='/'] span span {
+  background: transparent;
+  color: var(--amber);
+  padding: 0;
+}
+.restaurant-home a[href='/'] svg {
+  width: 30px;
+  height: 30px;
+  stroke-width: 1.6;
+}
+.restaurant-home > header button {
+  color: var(--paper);
+  background: transparent;
+  border-color: #ffffff44;
+}
+.restaurant-home #public-nav a:hover {
+  color: var(--amber);
+}
+.restaurant-home a[href='/book-demo'],
+.restaurant-home #public-nav a[href='/book-demo'] {
+  border-radius: 100px;
+  background: var(--amber);
+  color: #241309;
+  gap: 14px;
+  padding-inline: 1.35rem;
+}
+.restaurant-home a[href='/book-demo']:hover,
+.restaurant-home #public-nav a[href='/book-demo']:hover {
+  background: #ffd192;
+}
+.restaurant-home
+  :is(header, .supper-hero, .supper-pilot, footer)
+  :focus-visible {
+  outline-color: var(--amber);
+}
+.supper-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #0e0704;
+  color: var(--paper);
+}
+.supper-photo,
+.supper-hero:after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 65% center;
+  z-index: -2;
+}
+.supper-hero:after {
+  content: '';
+  z-index: -1;
+  background:
+    linear-gradient(90deg, #0b0503e8 0%, #0b0503c9 36%, transparent 66%),
+    linear-gradient(0deg, #1006017a, transparent 28%);
+}
+.supper-inner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: clamp(570px, 45vw, 760px);
+  padding-block: 75px;
+}
+.supper-copy {
+  width: 58%;
+}
+.supper-label,
+.sample-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--amber);
+}
+.supper-label:before {
+  content: '';
+  width: 36px;
+  height: 1px;
+  background: currentColor;
+}
+.supper-copy h1 {
+  margin: 24px 0;
+  color: inherit;
+  font: normal clamp(50px, 5vw, 78px)/1.02 var(--display);
+  letter-spacing: -0.052em;
+}
+.supper-copy em {
+  display: block;
+  color: var(--amber);
+}
+.supper-intro {
+  max-width: 460px;
+  font-size: clamp(16px, 1.28vw, 19px);
+  line-height: 1.65;
+  color: #f0e6d9;
+}
+.supper-actions {
+  display: flex;
+  gap: 28px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 34px;
+}
+.supper-actions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  font-weight: 600;
+  font-size: 15px;
+}
+.supper-actions a:last-child:hover {
+  color: var(--amber);
+}
+.order-sample {
+  position: absolute;
+  bottom: 7%;
+  right: 24px;
+  width: 315px;
+  padding: 18px 20px;
+  border-radius: 20px;
+  background: #21140dde;
+  backdrop-filter: blur(18px);
+  border: 1px solid #ffe6c047;
+  box-shadow: 0 14px 42px #1709004d;
+}
+.sample-top {
+  justify-content: space-between;
+  font-size: 10px;
+}
+.sample-content,
+.sample-status {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.sample-content {
+  justify-content: space-between;
+  margin: 12px 0;
+  min-height: 52px;
+}
+.sample-status svg {
+  color: var(--amber);
+}
+.sample-status strong {
+  font-size: 16px;
+}
+.sample-status p {
+  font-size: 12px;
+  color: #ebdbcb;
+  margin-top: 3px;
+}
+.sample-content button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border: 1px solid #ffffff59;
+  border-radius: 50%;
+}
+.sample-content button:hover {
+  background: #ffffff22;
+}
+.sample-track {
+  display: flex;
+  gap: 5px;
+}
+.sample-track span {
+  flex: 1;
+  height: 3px;
+  border-radius: 5px;
+  background: #ffffff32;
+}
+.sample-track .lit {
+  background: var(--amber);
+}
+.supper-features {
+  border-bottom: 1px solid #ebdfcd;
+  background: #fbf2e4;
+}
+.supper-features > div {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding-block: 48px;
+}
+.supper-features article {
+  padding-inline: clamp(24px, 3vw, 54px);
+  border-left: 1px solid #ddcdb9;
+}
+.supper-features article:first-child {
+  padding-left: 0;
+  border: none;
+}
+.supper-features article:last-child {
+  padding-right: 0;
+}
+.supper-features svg,
+.supper-flow .supper-label,
+.supper-flow li span {
+  color: var(--copper);
+}
+.supper-features h2,
+.supper-flow h3 {
+  font: bold 25px/1.2 var(--display);
+  letter-spacing: -0.035em;
+  margin: 15px 0 8px;
+}
+.restaurant-home .text-muted,
+.supper-features p,
+.supper-flow li p {
+  color: #655449;
+  line-height: 1.65;
+}
+.supper-features p {
+  font-size: 15px;
+}
+.supper-flow,
+.supper-pilot {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr 1.16fr;
+  gap: 7%;
+}
+.supper-flow {
+  padding-block: clamp(60px, 7vw, 105px);
+}
+.supper-flow h2,
+.supper-title,
+.restaurant-home #faq h2,
+.supper-close h2 {
+  color: inherit;
+  font: normal clamp(38px, 3.6vw, 58px)/1.08 var(--display);
+  letter-spacing: -0.045em;
+}
+.supper-flow h2 {
+  margin: 16px 0 26px;
+}
+.supper-flow li {
+  display: flex;
+  gap: 24px;
+  padding: 16px 0;
+  border-top: 1px solid #e4d5bf;
+}
+.supper-flow li span {
+  font: italic 25px var(--display);
+}
+.supper-flow h3 {
+  margin: 0 0 3px;
+  font-size: 22px;
+}
+.supper-pilot {
+  background: var(--roast);
+  color: var(--paper);
+  overflow: hidden;
+  border-radius: 26px;
+  grid-template-columns: 1.08fr 1fr;
+  gap: 0;
+}
+.supper-pilot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 65% center;
+}
+.supper-pilot > div {
+  padding: clamp(32px, 4.5vw, 78px);
+}
+.supper-title {
+  margin: 18px 0;
+}
+.supper-pilot p:not(.supper-title) {
+  color: #ebdbcb;
+  line-height: 1.7;
+  margin-bottom: 26px;
+}
+.restaurant-home #faq {
+  padding-block: clamp(60px, 7vw, 110px);
+}
+.restaurant-home summary {
+  color: var(--roast);
+}
+.supper-close {
+  background: #fbf2e4 url('../../table-linen.svg');
+}
+@media (max-width: 1023px) {
+  .supper-inner {
+    min-height: 560px;
+  }
+  .supper-copy {
+    width: 64%;
+  }
+  .supper-intro {
+    max-width: 365px;
+  }
+  .order-sample {
+    width: 285px;
+    bottom: 5%;
+  }
+  .supper-hero:after {
+    background: linear-gradient(
+      90deg,
+      #0b0503fa,
+      #0b0503ba 43%,
+      transparent 90%
+    );
+  }
+  .supper-features h2 {
+    font-size: 22px;
+  }
+}
+@media (max-width: 767px) {
+  .restaurant-home > header > div {
+    min-height: 66px;
+    padding-inline: 18px;
+  }
+  .restaurant-home > header a[href='/'] > span {
+    font-size: 22px;
+    gap: 8px;
+  }
+  .supper-inner {
+    display: block;
+    padding: 42px 20px 0;
+    min-height: 0;
+  }
+  .supper-copy {
+    width: 100%;
+  }
+  .supper-copy h1 {
+    font-size: clamp(32px, 10.5vw, 62px);
+    margin: 16px 0;
+  }
+  .supper-intro {
+    font-size: 15px;
+    max-width: 450px;
+  }
+  .supper-photo {
+    top: auto;
+    height: clamp(335px, 77vw, 470px);
+    object-position: 93% center;
+  }
+  .supper-hero:after {
+    top: auto;
+    height: clamp(335px, 77vw, 470px);
+    background: linear-gradient(
+      #0e0704,
+      transparent 27%,
+      transparent 61%,
+      #0e0704dd
+    );
+  }
+  .supper-actions {
+    gap: 16px;
+    margin-top: 20px;
+  }
+  .supper-actions a {
+    font-size: 13px;
+    min-height: 46px;
+    gap: 5px;
+  }
+  .restaurant-home .supper-actions a[href='/book-demo'] {
+    padding-inline: 15px;
+    gap: 6px;
+  }
+  .order-sample {
+    position: relative;
+    right: auto;
+    bottom: auto;
+    margin: clamp(175px, 43vw, 300px) auto 20px;
+    width: min(100%, 330px);
+    padding: 12px 16px;
+  }
+  .sample-content {
+    margin: 6px 0;
+  }
+  .supper-features > div,
+  .supper-flow,
+  .supper-pilot {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .supper-features > div {
+    padding-block: 12px;
+  }
+  .supper-features article,
+  .supper-features article:first-child {
+    padding: 24px 0 24px 46px;
+    position: relative;
+    border-left: none;
+  }
+  .supper-features article + article {
+    border-top: 1px solid #ddcdb9;
+  }
+  .supper-features h2 {
+    margin: 0 0 6px;
+  }
+  .supper-features svg {
+    position: absolute;
+    left: 0;
+    top: 24px;
+  }
+  .supper-flow figure {
+    margin-top: 30px;
+  }
+  .supper-pilot img {
+    aspect-ratio: 1.6;
+  }
+  .supper-pilot > div {
+    padding: 26px;
+  }
+}
+@media (max-width: 350px) {
+  .supper-actions {
+    gap: 8px;
+  }
+  .supper-actions a {
+    font-size: 12px;
+  }
+  .restaurant-home .supper-actions a[href='/book-demo'] {
+    padding-inline: 12px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .supper-photo {
+    animation: supper-zoom 4.6s ease-out both;
+  }
+  .supper-copy > * {
+    animation: supper-enter 0.7s ease-out backwards;
+  }
+  .supper-copy h1 {
+    animation-delay: 0.09s;
+  }
+  .supper-intro {
+    animation-delay: 0.18s;
+  }
+  .supper-actions {
+    animation-delay: 0.27s;
+  }
+  .order-sample {
+    animation: supper-enter 0.75s 0.42s ease-out backwards;
+  }
+  .sample-status {
+    animation: supper-enter 0.35s ease-out;
+  }
+  .sample-track span {
+    transition: background 0.35s;
+  }
+  .supper-features svg,
+  .restaurant-home a[href='/book-demo'] svg,
+  .supper-pilot img {
+    transition: transform 0.4s ease;
+  }
+  .supper-features article:hover svg {
+    transform: translateY(-4px) rotate(-8deg);
+  }
+  .restaurant-home a[href='/book-demo']:hover svg {
+    transform: translate(2px, -2px);
+  }
+  .supper-pilot img:hover {
+    transform: scale(1.035);
+  }
+  @supports (animation-timeline: view()) {
+    .supper-flow figure,
+    .supper-pilot,
+    .supper-features article {
+      animation: supper-enter linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 35%;
+    }
+  }
+}
+@keyframes supper-enter {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+@keyframes supper-zoom {
+  from {
+    transform: scale(1.06);
+  }
+}

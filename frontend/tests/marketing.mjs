@@ -30,6 +30,20 @@ export async function verifyMarketing(browser, base, db, expectMail) {
       page.locator('main').getByRole('link', { name: 'Request Demo' }).first(),
     ).toHaveAttribute('href', '/book-demo');
     await page.evaluate(() => document.fonts.ready);
+    await page.locator('.supper-photo').evaluate((img) => img.decode());
+    const sample = page.getByRole('complementary', { name: 'Sample order' });
+    await expect(sample).toContainText('Order received');
+    for (const stage of [
+      'In the kitchen',
+      'Ready to serve',
+      'Payment recorded',
+    ]) {
+      await sample.getByRole('button', { name: 'Next order stage' }).click();
+      await expect(sample).toContainText(stage);
+      await fits();
+    }
+    await sample.getByRole('button', { name: 'Replay order' }).click();
+    await expect(sample).toContainText('Order received');
     await fits();
     if (process.env.SCREENSHOTS)
       await page.screenshot({
