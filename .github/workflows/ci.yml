@@ -27,7 +27,15 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
       - run: npm run generate
+      - name: Simulate Data API grants on disposable PostgreSQL
+        run: docker exec -i ${{ job.services.postgres.id }} psql -X -v ON_ERROR_STOP=1 -U postgres -d restaurant_test < test/rls-fixture.sql
+      - name: Verify upgrade with a non-superuser owner and existing data
+        run: |
+          docker cp prisma ${{ job.services.postgres.id }}:/tmp/prisma
+          docker exec -i -w /tmp ${{ job.services.postgres.id }} psql -X -v ON_ERROR_STOP=1 -U postgres -d restaurant_test < test/rls-upgrade.sql
       - run: npm run migrate
+      - name: Verify default denial for Data API roles
+        run: docker exec -i ${{ job.services.postgres.id }} psql -X -v ON_ERROR_STOP=1 -U postgres -d restaurant_test < test/rls-check.sql
       - run: npx prisma migrate status
       - run: npm run build
       - run: npm run lint

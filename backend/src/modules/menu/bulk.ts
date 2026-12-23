@@ -22,6 +22,7 @@ import {
   IsInt,
   IsJWT,
   IsUUID,
+  isUUID,
   Min,
 } from 'class-validator';
 import { Prisma } from '@prisma/client';
@@ -156,7 +157,13 @@ export class BulkMenu {
       token: valid
         ? this.jwt.sign(
             { tenant, actor: user.id, revision, hash: digest(data) },
-            { audience, expiresIn: '15m', jwtid: randomUUID() },
+            {
+              issuer: 'restaurant-api',
+              algorithm: 'HS256',
+              audience,
+              expiresIn: '15m',
+              jwtid: randomUUID(),
+            },
           )
         : null,
     };
@@ -178,15 +185,22 @@ export class BulkMenu {
       revision: string;
       hash: string;
       jti: string;
+      exp: number;
     };
     try {
-      proof = this.jwt.verify(body.token, { audience });
+      proof = this.jwt.verify(body.token, {
+        audience,
+        issuer: 'restaurant-api',
+        algorithms: ['HS256'],
+      });
     } catch {
       throw new ForbiddenException(
         'Preview expired or invalid. Preview the file again.',
       );
     }
     if (
+      !Number.isInteger(proof.exp) ||
+      !isUUID(proof.jti) ||
       proof.tenant !== restaurantId ||
       proof.actor !== actorId ||
       proof.hash !== digest(data)

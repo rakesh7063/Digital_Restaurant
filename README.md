@@ -78,6 +78,10 @@ Sign in as the restaurant owner and open **Menu**. Managers retain the existing 
 
 Blank optional fields clear saved values. Absent dishes, customization options, order history and ratings stay intact. Availability controls ordering. Lower display numbers appear first within each category. Existing dishes receive stable codes when the migration runs. Apply `npm run migrate` in `backend` before starting the new API. See the [Excel API](docs/API.md#menu-workbooks) for fields, limits and audit records.
 
+## Database security
+
+TadkaTap connects to PostgreSQL through Nest and Prisma. Keep the Supabase Data API disabled for a dedicated project. The private-table migration enables default-deny RLS on 25 application tables plus Prisma history and removes API grants. The compatible Prisma owner still bypasses RLS, so tenant authorization remains mandatory in Nest. Read the [security audit, preflight and rollback guide](docs/DATABASE_SECURITY.md) before deploying. Render can run migrations automatically on startup.
+
 ## Quick start
 
 Install **Git**, **Node.js 24 with npm**, and **Docker Desktop** or Docker Engine with Compose v2. Start Docker and leave ports 8080 and 5173 available.

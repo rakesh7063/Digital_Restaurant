@@ -1,5 +1,7 @@
 # Single-host VPS pilot runbook
 
+> **Database release gate** — Both Docker entrypoints migrate on startup. Before pushing to an auto-deployed branch, follow the [database security preflight and recovery guide](DATABASE_SECURITY.md). Confirm a tested backup, table ownership and API isolation. Apply the migration only after explicit approval. The separate runtime role is a design for a later cutover.
+
 Use an **approved** Linux host, DNS name and SMTP account. This procedure is for a fresh, isolated restaurant pilot. No infrastructure is purchased by these scripts. Use a separate machine or project, domain, certificates, keys and volume for production. The host is a single point of failure. Do not use real customer data until the backup and device gates are signed off.
 
 ## 1. Prepare the host and release

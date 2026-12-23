@@ -1,5 +1,7 @@
 # Deployment and recovery
 
+> **Database release gate** — Both Docker entrypoints migrate on startup. Before pushing to an auto-deployed branch, follow the [database security preflight and recovery guide](DATABASE_SECURITY.md). Confirm a tested backup, table ownership and API isolation. Apply the migration only after explicit approval. The separate runtime role is a design for a later cutover.
+
 For a new pilot follow the [VPS guide](VPS_PILOT.md) and [device acceptance sheet](DEVICE_ACCEPTANCE.md). Keep the local rehearsal separate from the pilot.
 Use Node 24. From the repository root run `docker build -f backend/Dockerfile -t restaurant-api .` so the image includes frontend/dining and frontend/staff. The Dockerfile-specific ignore file restricts the build context. The runtime uses the node user. Compose targets a single local instance. It connects through the private db hostname and overrides DATABASE_URL. Use a hex POSTGRES_PASSWORD. Changing the environment does not rotate credentials in an initialized volume.
 

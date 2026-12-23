@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   CanActivate,
   createParamDecorator,
   ExecutionContext,
@@ -65,6 +66,11 @@ export class TenantGuard implements CanActivate {
       return true;
     const user = principal(ctx);
     const req = ctx.switchToHttp().getRequest();
+    if (
+      req.body?.restaurantId !== undefined ||
+      req.body?.tenantId !== undefined
+    )
+      throw new BadRequestException('Tenant identity comes from the session');
     return [
       req.params?.restaurantId,
       req.params?.tenantId,

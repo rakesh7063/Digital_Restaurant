@@ -39,3 +39,7 @@ Super admins enter the owner's verified email address when creating a restaurant
 All active work accounts, including platform administrators, can use Forgot password on /login. Guest QR sessions have no password. The newest link replaces older links and expires after 30 minutes. It uses a random 256-bit token in the URL fragment. Only its SHA-256 digest is stored. The page removes the fragment on load. Reopen the original email after reloading. Never log request bodies, share the link, or forward it to an administrator.
 
 A successful password change invalidates the link, revokes existing access and refresh sessions and disconnects matching staff sockets. Requesting a link alone does not sign anyone out. Previously issued credentials remain valid until changed. Existing owners who received a password from an administrator should reset it before using real restaurant data.
+
+## Public schema
+
+See the [security audit and role design](DATABASE_SECURITY.md) and [read-only catalog queries](supabase-audit.sql). A successful local run cannot establish hosted exposure or remediation.

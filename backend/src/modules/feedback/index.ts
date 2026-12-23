@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { Optional } from '../../common/input';
 import { BillingService, BillingModule } from '../billing';
 import {
@@ -36,6 +37,11 @@ import { Database, DatabaseModule } from '../../database/database.module';
 import { CurrentUser, CurrentTenant, Principal, Public, Roles } from '../auth';
 import { MenuModule, MenuService } from '../menu';
 
+const receiptClaims = z.object({
+  tenant: z.uuid(),
+  sub: z.uuid(),
+  exp: z.number().int(),
+});
 class Proof {
   @IsString() @MaxLength(1024) token!: string;
 }
@@ -78,11 +84,13 @@ class Feedback {
   private async settled(token: string) {
     let proof: { tenant: string; sub: string };
     try {
-      proof = await this.jwt.verifyAsync(token, {
-        issuer: 'restaurant-api',
-        audience: 'paid-feedback',
-        algorithms: ['HS256'],
-      });
+      proof = receiptClaims.parse(
+        await this.jwt.verifyAsync(token, {
+          issuer: 'restaurant-api',
+          audience: 'paid-feedback',
+          algorithms: ['HS256'],
+        }),
+      );
     } catch {
       throw new UnauthorizedException();
     }

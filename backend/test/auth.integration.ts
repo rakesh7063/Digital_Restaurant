@@ -207,3 +207,26 @@ test('cross-tenant role assignments fail at the database boundary', async () => 
     }),
   ).rejects.toMatchObject({ code: 'P2003' });
 });
+
+test('tenant selectors in protected JSON bodies are rejected before dispatch', async () => {
+  await api()
+    .post('/api/v1/menu/categories')
+    .auth(access, { type: 'bearer' })
+    .send({ name: 'Test', tenantId: b })
+    .expect(400);
+});
+test('receipt authorization requires both scoped IDs and expiry', async () => {
+  const jwt = new JwtService({ secret: fixture.JWT_ACCESS_SECRET });
+  const exp = Math.floor(Date.now() / 1000) + 60;
+  for (const claims of [
+    { sub: owner, exp },
+    { tenant: a, exp },
+    { tenant: a, sub: owner },
+  ]) {
+    const token = jwt.sign(claims, {
+      issuer: 'restaurant-api',
+      audience: 'paid-feedback',
+    });
+    await api().post('/api/v1/feedback/receipt').send({ token }).expect(401);
+  }
+});
