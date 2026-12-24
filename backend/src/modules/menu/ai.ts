@@ -102,6 +102,7 @@ export class MenuAI {
           signal: AbortSignal.timeout(80000),
           body: JSON.stringify({
             model,
+            max_tokens: 8192,
             messages,
             ...(image
               ? { modalities: ['image', 'text'] }

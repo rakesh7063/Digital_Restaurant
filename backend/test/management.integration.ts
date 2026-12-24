@@ -625,6 +625,9 @@ test('owner AI scan uses signed workbook approval and generated photos stay tena
     );
     const { body } = await scan().expect(201);
     expect(body.dishes).toEqual([row, row]);
+    expect(
+      JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).max_tokens,
+    ).toBe(8192);
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).model).toBe(
       'openai/gpt-4.1-mini',
     );

@@ -367,3 +367,7 @@ MANUAL VERIFICATION REQUIRED — configure a privately held capped OPENROUTER_AP
 ## 2026-12-24 — Live OpenRouter check
 
 Key authenticated against the filtered catalog. BLOCKED — the provider excluded both GPT-4.1 Mini OCR endpoints because verified Zero Data Retention was required. The previous image model was retired. Switched to openai/gpt-5.4-image-2 and verified the provider excluded its sole endpoint under the same account policy. No live OCR or generated image was produced. Privacy settings unchanged. Synthetic input only, disposable PostgreSQL. PASSED — backend build, 13 management integration tests including sanitized HTTP 424 handling and frontend typecheck.
+
+## Live OCR retest after OpenRouter settings change
+
+PASSED — capped output at 8192 tokens after the provider rejected the default maximum with HTTP 402. Live GPT-4.1 Mini transcribed three synthetic dishes with correct prices and dietary classifications. Signed preview and confirmation imported all three on disposable PostgreSQL. Provider reported $0.0005108. Backend build and 13 menu management integration tests passed. BLOCKED — the image endpoint still returned an account ZDR exclusion and the authenticated catalog had no OpenAI image-output model. No live photo was generated. No hosted restaurant data changed.
