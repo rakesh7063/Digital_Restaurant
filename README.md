@@ -239,12 +239,12 @@ Keep credentials in server environment variables. Never commit `.env`, paste gen
 - [Security](docs/SECURITY.md) · [Physical device acceptance](docs/DEVICE_ACCEPTANCE.md)
 - [Project progress](PROGRESS.md) · [Roadmap](docs/ROADMAP.md)
 
-## Free menu scanner
+## Menu photo scanner
 
-Owners can open **Menu → Scan menu photos**. Choose up to three clear JPEG, PNG or WebP pages. **Scan & preview** runs Tesseract.js on this device using locally hosted English, Hindi or Bengali language packs. No API key or AI credits are needed. Use clear single-column photos, headings on their own lines and one price per line. Crop complex menus to individual columns. Review the extracted text, rebuild rows or add missed dishes. Descriptions can be entered manually. Only the editable rows go to the server when you preview the import. Check every dish, category, description, price and dietary label against the printed menu. Leave uncertain labels as Unknown. Enter each size as a separate dish if needed.
+Owners can open **Menu → Scan menu photos**. Choose up to three clear JPEG, PNG or WebP pages. **Scan & preview** runs Tesseract.js on this device using locally hosted English, Hindi or Bengali language packs. A page stays local if the scanner finds at least one dish with a positive price. If browser recognition fails or finds no priced dish, the app sends only the affected photos in one request to the server for OpenRouter processing. This may use credits. Use clear single-column photos, headings on their own lines and one price per line. Crop complex menus to individual columns. Review the extracted text, rebuild rows or add missed dishes. Descriptions can be entered manually. Preview sends the editable rows through the existing workbook validation. Check every dish, category, description, price and dietary label against the printed menu. Leave uncertain labels as Unknown. Enter each size as a separate dish if needed.
 
 **Resolve duplicates** keeps existing dishes and the first scanned copy with the same category and dish name, ignoring case and extra whitespace. Check differing prices and rename distinct variants first. Undo is available immediately. Review spelling differences manually. **Preview import** runs the Excel checks. Approve any missing categories and confirm. New dishes receive stable codes and start available. Use Excel for deliberate updates.
 
 Dish image generation is disabled. Existing photos and HTTPS image URLs still work.
 
-The owner scanner runs on the device. No provider selection or account configuration is required.
+Configure OPENROUTER_API_KEY on the server to enable online recognition. If online scanning fails, owners can review the local results and add missing dishes. There is no automatic paid retry.

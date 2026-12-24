@@ -1,3 +1,4 @@
+import { scanPages } from './scanPages';
 import { parseMenu } from './parseMenu';
 import { useState, useEffect } from 'react';
 import { ImagePlus, ScanLine } from 'lucide-react';
@@ -27,7 +28,7 @@ export function duplicates(rows: Identity[], existing: Identity[]) {
     return prior ?? '';
   });
 }
-async function resize(file: File) {
+async function resize(file: File, online = false) {
   if (
     !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
     file.size > 12000000
@@ -35,19 +36,23 @@ async function resize(file: File) {
     throw Error('Choose JPEG, WebP or PNG files up to 12 MB each.');
   const bitmap = await createImageBitmap(file);
   const canvas = document.createElement('canvas');
-  const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(
+    1,
+    (online ? 1600 : 2000) / Math.max(bitmap.width, bitmap.height),
+  );
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = 'white';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.filter = 'grayscale(1) contrast(1.25)';
+  if (!online) ctx.filter = 'grayscale(1) contrast(1.25)';
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
   return new Promise<Blob>((resolve, reject) =>
     canvas.toBlob(
       (b) => (b ? resolve(b) : reject(Error('Could not process photo.'))),
-      'image/png',
+      online ? 'image/jpeg' : 'image/png',
+      0.78,
     ),
   );
 }
@@ -78,6 +83,8 @@ export function ScanMenu({
   preview: () => void;
 }) {
   const [language, choose] = useState<'eng' | 'hin' | 'ben'>('eng');
+  const [online, keepOnline] = useState<ScanRow[]>([]);
+  const [warning, warn] = useState('');
   const [status, progress] = useState('');
   const [text, transcript] = useState('');
   const [originals, keep] = useState<File[]>([]);
@@ -141,6 +148,11 @@ export function ScanMenu({
           </span>
         )}
       </label>
+      {files.length > 0 && files.length <= 3 && (
+        <p className="text-sm text-muted">
+          Only unreadable pages are sent for online scanning.
+        </p>
+      )}
       {files.length > 3 && <p role="alert">Choose up to three photos.</p>}
       <Button
         className="w-full"
@@ -148,14 +160,15 @@ export function ScanMenu({
         onClick={() =>
           run(async () => {
             try {
-              const { readPages } = await import('./localScan');
-              const raw = await readPages(files, language, progress, resize);
-              if (!raw)
-                throw Error('No readable text. Try a brighter, closer photo.');
-              const parsed = parseMenu(raw);
+              warn('');
+              const result = await scanPages(files, language, progress, resize);
+              if (result.warning && rows.length && !result.rows.length)
+                throw Error(result.warning);
               keep(files);
-              transcript(raw);
-              setRows(parsed);
+              transcript(result.text);
+              keepOnline(result.online);
+              warn(result.warning);
+              setRows(result.rows);
               remember([]);
               return;
             } finally {
@@ -167,6 +180,11 @@ export function ScanMenu({
         <ScanLine />
         {rows.length ? 'Scan again' : 'Scan & preview'}
       </Button>
+      {warning && (
+        <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm">
+          {warning}
+        </p>
+      )}
       {busy && <p role="status">{status || 'Preparing your preview…'}</p>}
       {!!originals.length && (
         <details>
@@ -178,7 +196,7 @@ export function ScanMenu({
           ))}
         </details>
       )}
-      {originals.length > 0 && (
+      {originals.length > 0 && !online.length && (
         <details open={rows.length === 0}>
           <summary className="cursor-pointer font-medium">
             Check extracted text
@@ -202,8 +220,10 @@ export function ScanMenu({
           </Button>
         </details>
       )}
-      {text && !rows.length && <p role="alert">No dishes selected.</p>}
-      {(text || rows.length > 0) && (
+      {text && !rows.length && !warning && (
+        <p role="alert">No dishes selected.</p>
+      )}
+      {(originals.length > 0 || rows.length > 0) && (
         <Button
           variant="outline"
           onClick={() => {

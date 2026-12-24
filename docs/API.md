@@ -222,7 +222,7 @@ The 15-minute token binds the owner, restaurant, workbook digest and menu revisi
 
 ## AI menu tools
 
-The POST routes under /api/v1 require a restaurant owner JWT. The default scanner uses browser OCR and calls only the workbook and Excel endpoints with reviewed rows. The owner interface does not call the provider scan endpoint.
+The POST routes under /api/v1 require a restaurant owner JWT. The owner scanner tries browser OCR on each page. Pages with no dish and positive price, including failed scans, are resized and submitted together to /menu/ai/scan. Successful local pages are excluded. The combined results go through the usual preview and confirmation.
 
 | Route | Request and response |
 | --- | --- |

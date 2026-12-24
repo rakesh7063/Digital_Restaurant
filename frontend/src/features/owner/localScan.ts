@@ -51,11 +51,15 @@ export async function readPages(
     await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK });
     for (const file of files) {
       page++;
-      const image = await prepare(file);
-      const { data } = await worker.recognize(image);
-      pages.push(data.text.trim());
+      try {
+        const image = await prepare(file);
+        const { data } = await worker.recognize(image);
+        pages.push(data.text.trim());
+      } catch {
+        pages.push('');
+      }
     }
-    return pages.join('\n\n');
+    return pages;
   } finally {
     await worker.terminate();
   }

@@ -389,3 +389,9 @@ MANUAL VERIFICATION REQUIRED — test actual printed menus and owner devices. Re
 Removed provider, pricing and technical setup text from the owner scanner. Owners select a language and up to three photos, review the dishes, resolve duplicates and confirm. Scanned previews hide generated codes and Excel instructions. Photos stay local. The optional provider endpoint remains separate from this UI.
 
 PASSED — frontend production build, type checking, lint, 85 frontend tests and full Playwright suite with real browser photo recognition through confirmed import on disposable PostgreSQL. No provider upload occurred. Verified 360px layout in browser emulation. Hosted deployment and physical device checks were not performed.
+
+## Automatic menu scan fallback
+
+Browser recognition runs first. Only pages without a dish and positive price, including failures to initialize or recognize, are resized and sent together to the existing owner-only OpenRouter endpoint. Successful local rows are retained, and owners see which pages need manual review if online recognition fails. One scan action, no provider selector or automatic paid retry. Partial recognition can still miss dishes or misread prices.
+
+PASSED locally — frontend production build including typecheck, lint, 90 unit tests and Playwright against isolated PostgreSQL. Browser OCR and import were real. The online response was simulated and the multipart request contained only the unreadable page. No new live provider charge, hosted deployment or physical device test.
