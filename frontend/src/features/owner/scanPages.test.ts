@@ -22,9 +22,12 @@ it('keeps readable pages local even without a category', async () => {
 });
 it('uses one fallback for blank and unpriced pages and preserves the good page', async () => {
   vi.mocked(readPages).mockResolvedValue(['Breakfast\nDosa 125', '', 'Coffee']);
-  vi.mocked(staff).mockResolvedValue({ dishes: [tea] });
+  vi.mocked(staff).mockResolvedValue({
+    dishes: [{ ...tea, sourcePage: 1 }],
+    incompletePages: [],
+  });
   const result = await run([photo, photo, photo]);
-  expect(result.rows.map((d) => d.name)).toEqual(['Dosa', 'Tea']);
+  expect(result.rows.map((d) => d.name)).toEqual(['Dosa', 'Tea', 'Coffee']);
   expect(staff).toHaveBeenCalledTimes(1);
   const body = vi.mocked(staff).mock.calls[0][3] as FormData;
   expect(body.getAll('photos').map((f) => (f as File).name)).toEqual([
@@ -34,8 +37,11 @@ it('uses one fallback for blank and unpriced pages and preserves the good page',
 });
 it('falls back when the scanner cannot initialize', async () => {
   vi.mocked(readPages).mockRejectedValue(Error('unavailable'));
-  vi.mocked(staff).mockResolvedValue({ dishes: [tea] });
-  expect((await run()).rows).toEqual([tea]);
+  vi.mocked(staff).mockResolvedValue({
+    dishes: [{ ...tea, sourcePage: 1 }],
+    incompletePages: [],
+  });
+  expect((await run()).rows).toEqual([{ ...tea, sourcePage: 1 }]);
 });
 it('retains usable rows and reports failed pages without leaking vendor errors or retrying', async () => {
   vi.mocked(readPages).mockResolvedValue(['Breakfast\nIdli 30', 'Unreadable']);
@@ -60,15 +66,66 @@ it('replaces partial columns and uncertain results without dropping sample rows'
     },
   );
   const sample = { ...tea, name: 'Lorem ipsum', price: '2.10' };
-  vi.mocked(staff).mockResolvedValue({ dishes: [tea, sample, sample] });
+  vi.mocked(staff).mockResolvedValue({
+    incompletePages: [],
+    dishes: [
+      { ...tea, sourcePage: 1 },
+      { ...sample, sourcePage: 2 },
+      { ...sample, sourcePage: 2 },
+    ],
+  });
   const result = await run([photo, photo]);
   expect(
     (vi.mocked(staff).mock.calls[0][3] as FormData).getAll('photos'),
   ).toHaveLength(2);
   expect(result.rows.map((r) => [r.name, r.price])).toEqual([
     ['Tea', '20'],
+    ['Tea 20 Coffee 40', ''],
     ['', '2.10'],
     ['', '2.10'],
+    ['Mistake', '55'],
   ]);
   expect(result.warning).toContain('dish names');
+});
+
+it('maps fallback to original pages and warns about missing and partial responses', async () => {
+  vi.mocked(readPages).mockResolvedValue([
+    'Meals',
+    'Drinks\nCoffee 40',
+    'Soup ?',
+  ]);
+  vi.mocked(staff).mockResolvedValue({
+    incompletePages: [2],
+    dishes: [{ ...tea, sourcePage: 2 }],
+  });
+  const result = await run([photo, photo, photo]);
+  expect(result.rows.map((d) => [d.name, d.sourcePage])).toEqual([
+    ['Meals', 1],
+    ['Coffee', 2],
+    ['Tea', 3],
+    ['Soup ?', 3],
+  ]);
+  expect(result.warning).toContain('page 1, 3');
+});
+it('retains local rows on an unidentifiable response', async () => {
+  vi.mocked(readPages).mockResolvedValue(['Idli 30\nDosa ?']);
+  vi.mocked(staff).mockResolvedValue({ incompletePages: [], dishes: [tea] });
+  const result = await run();
+  expect(result.rows.map((d) => d.name)).toEqual(['Idli', 'Dosa ?']);
+  expect(result.warning).toContain('page 1');
+});
+
+it('keeps distinct prices, descriptions and duplicate counts across recognizers', async () => {
+  vi.mocked(readPages).mockImplementation(async (_a, _b, _c, _d, uncertain) => {
+    uncertain?.(0);
+    return ['Drinks\nTea 20\nServed hot\nTea 20\nTea 40'];
+  });
+  vi.mocked(staff).mockResolvedValue({
+    incompletePages: [],
+    dishes: [{ ...tea, sourcePage: 1 }],
+  });
+  const result = await run();
+  expect(result.rows.map((d) => d.price)).toEqual(['20', '20', '40']);
+  expect(result.rows[0].description).toBe('Served hot');
+  expect(result.warning).toContain('page 1');
 });

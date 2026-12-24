@@ -1,3 +1,4 @@
+import * as scanner from './scanPages';
 import { parseMenu } from './parseMenu';
 import { useState } from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
@@ -111,6 +112,101 @@ it('appends selections, protects the first three pages and permits re-selection 
     await user.click(screen.getByLabelText('Remove page 2'));
     await add(b);
     expect(names()).toEqual(['one.jpg', 'three.jpg', 'two.jpg']);
+  } finally {
+    cleanup();
+    vi.restoreAllMocks();
+  }
+});
+
+it('keeps incomplete rows and descriptions out of category headings', () => {
+  const rows = parseMenu(
+    'Starters\nDosa 40\nServed with chutney\nTea\nSoup ₹??\nIdli 35',
+  );
+  expect(rows.map((r) => [r.name, r.price])).toEqual([
+    ['Dosa', '40'],
+    ['Tea', ''],
+    ['Soup ₹??', ''],
+    ['Idli', '35'],
+  ]);
+  expect(rows[0].description).toBe('Served with chutney');
+  expect(rows.every((r) => r.category === 'Starters')).toBe(true);
+});
+it('normalizes Indian grouping and regional price suffixes without guessing malformed prices', () => {
+  expect(
+    parseMenu(
+      'চা ২৫.৫০ টাকা\nचाय ४० रुपये\nMeals ₹1,25,000.50\nIdli 1,2\nParatha ₹৪৫/-',
+    ).map((r) => r.price),
+  ).toEqual(['25.50', '40', '125000.50', '', '45']);
+});
+it('pairs explicit size labels only and holds ambiguous prices for review', () => {
+  const rows = parseMenu(
+    'Pizza Small ₹100 Large ₹180\nSoup 30 60\nHalf / Full\nRice 80/140\nDal 50',
+  );
+  expect(rows[0].sizes).toEqual([
+    { name: 'Small', price: '100' },
+    { name: 'Large', price: '180' },
+  ]);
+  expect(rows[2].sizes).toEqual([
+    { name: 'Half', price: '80' },
+    { name: 'Full', price: '140' },
+  ]);
+  expect(rows.map((r) => r.price)).toEqual(['100', '', '80', '']);
+});
+
+it('preserves a missing price between categories and declines incomplete size pairs', () => {
+  const rows = parseMenu(
+    'Starters\nPizza\nJuice Small/Large 40\nSnack 50/\nSoup 100/200\nTea - Rs. 20',
+  );
+  expect(rows.map((r) => r.price)).toEqual(['', '', '', '', '20']);
+});
+
+it('discloses external processing and blocks workbook preview until missing pages are checked', async () => {
+  const user = userEvent.setup();
+  const preview = vi.fn();
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test');
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  vi.spyOn(scanner, 'scanPages').mockResolvedValue({
+    rows: [
+      {
+        name: 'Tea',
+        price: '20',
+        category: 'Drinks',
+        description: '',
+        dietary: 'UNKNOWN',
+      },
+    ],
+    online: [],
+    text: 'Tea 20',
+    warning: 'Check page 2. Some dishes may be missing.',
+  });
+  function Editor() {
+    const [rows, setRows] = useState<ScanRow[]>([]);
+    return (
+      <ScanMenu
+        rows={rows}
+        setRows={setRows}
+        existing={[]}
+        busy={false}
+        run={async (fn) => fn()}
+        preview={preview}
+      />
+    );
+  }
+  try {
+    render(<Editor />);
+    await user.upload(
+      screen.getByLabelText('Menu photos'),
+      ['one', 'two'].map(
+        (name) => new File(['x'], name + '.png', { type: 'image/png' }),
+      ),
+    );
+    expect(screen.getByText(/external scanning service/)).toBeTruthy();
+    await user.click(screen.getByText('Scan & preview'));
+    await user.click(screen.getByText('Preview import'));
+    expect(preview).not.toHaveBeenCalled();
+    await user.click(screen.getByLabelText(/checked the affected pages/));
+    await user.click(screen.getByText('Preview import'));
+    expect(preview).toHaveBeenCalledOnce();
   } finally {
     cleanup();
     vi.restoreAllMocks();

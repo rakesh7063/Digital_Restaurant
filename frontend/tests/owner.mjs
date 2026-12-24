@@ -255,8 +255,10 @@ export async function verifyOwner(browser, base, credentials, errors) {
     requests.push(route.request().postDataBuffer().toString('latin1'));
     return route.fulfill({
       json: {
+        incompletePages: [],
         dishes: [
           {
+            sourcePage: 1,
             category: 'Drinks',
             name: 'Fallback tea',
             price: '50',

@@ -625,10 +625,17 @@ test('owner AI scan uses signed workbook approval and generated photos stay tena
       .expect(400);
     expect(fetchMock).not.toHaveBeenCalled();
     fetchMock.mockResolvedValueOnce(
-      response({ content: JSON.stringify({ dishes: [row, row] }) }),
+      response({
+        content: JSON.stringify({
+          pages: [{ sourcePage: 1, complete: true, dishes: [row, row] }],
+        }),
+      }),
     );
     const { body } = await scan().expect(201);
-    expect(body.dishes).toEqual([row, row]);
+    expect(body.dishes).toEqual([
+      { ...row, sourcePage: 1 },
+      { ...row, sourcePage: 1 },
+    ]);
     expect(
       JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).max_tokens,
     ).toBe(8192);
@@ -637,7 +644,20 @@ test('owner AI scan uses signed workbook approval and generated photos stay tena
     );
     const { body: file } = await as(owner)
       .post('menu/ai/workbook')
-      .field('rows', JSON.stringify({ dishes: [row] }))
+      .field(
+        'rows',
+        JSON.stringify({
+          dishes: [
+            {
+              ...row,
+              sizes: [
+                { name: 'Half', price: '122.50' },
+                { name: 'Full', price: '200' },
+              ],
+            },
+          ],
+        }),
+      )
       .buffer(true)
       .parse((res, done) => {
         const chunks: Buffer[] = [];
@@ -674,6 +694,10 @@ test('owner AI scan uses signed workbook approval and generated photos stay tena
     expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).model).toBe(
       'openai/gpt-5.4-image-2',
     );
+    expect(dish.sizes).toEqual([
+      { name: 'Half', price: '0.00' },
+      { name: 'Full', price: '77.50' },
+    ]);
     expect(photo.preview).toMatch(/^data:image\/webp/);
     await api().get(photo.imageUrl).expect(404);
     await as(foreign)
@@ -701,6 +725,49 @@ test('owner AI scan uses signed workbook approval and generated photos stay tena
     const denied = await scan().expect(424);
     expect(denied.body.message).toContain('allowed models');
     expect(denied.body.message).not.toContain('private detail');
+    await as(owner)
+      .post('menu/ai/workbook')
+      .field('rows', JSON.stringify({ dishes: [{ ...row, price: '' }] }))
+      .expect(400);
+    fetchMock.mockResolvedValueOnce(
+      response({
+        content: JSON.stringify({
+          pages: [{ sourcePage: 2, complete: true, dishes: [row] }],
+        }),
+      }),
+    );
+    const partial = await scan()
+      .attach('photos', png, 'second.png')
+      .expect(201);
+    expect(partial.body.incompletePages).toEqual([1]);
+    expect(partial.body.dishes[0].sourcePage).toBe(2);
+    fetchMock.mockResolvedValueOnce(
+      response({ content: JSON.stringify({ dishes: [row] }) }),
+    );
+    await scan().expect(502);
+    for (const key of ['AI_GLOBAL_DAILY_CENTS', 'AI_RESTAURANT_DAILY_CENTS']) {
+      const prior = process.env[key];
+      process.env[key] = '0';
+      try {
+        await scan().expect(429);
+      } finally {
+        if (prior === undefined) delete process.env[key];
+        else process.env[key] = prior;
+      }
+    }
+    const oldDate = new Date(Date.now() - 9 * 86400000);
+    await db.dishPhoto.updateMany({
+      where: { restaurantId: a },
+      data: { createdAt: oldDate },
+    });
+    const orphan = await db.dishPhoto.create({
+      data: { restaurantId: a, bytes: new Uint8Array(png), createdAt: oldDate },
+    });
+    await as(manager).post('menu/photos/cleanup').expect(403);
+    await as(foreign).post('menu/photos/cleanup').expect(201);
+    expect(await db.dishPhoto.count({ where: { id: orphan.id } })).toBe(1);
+    await as(owner).post('menu/photos/cleanup').expect(201, { removed: 1 });
+    await api().get(photo.imageUrl).expect(200);
   } finally {
     fetchMock.mockRestore();
     if (oldImages === undefined)

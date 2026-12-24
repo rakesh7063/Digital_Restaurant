@@ -1,17 +1,21 @@
 import type { ScanRow } from './MenuAI';
 
+const heading =
+  /^(?:breakfast|lunch|dinner|specials?|starters?|appetizers?|mains?|main course|sides?|desserts?|soups?|salads?|snacks?|pizzas|burgers|beverages?|drinks?|hot drinks|cold drinks|rice|breads?|मिठाई|पेय|পানীয়|মিষ্টি)$/iu;
+const size = /\b(half|full|small|medium|large|regular)\b/gi;
+const money =
+  /(?:\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?/g;
 export function parseMenu(text: string) {
   const rows: ScanRow[] = [];
-  let category = '';
+  let category = '',
+    columns: string[] = [];
   for (const raw of text.split(/\r?\n/)) {
-    const line = raw
+    let line = raw
       .normalize('NFKC')
       .trim()
       .replace(/[०-९০-৯]/g, (c) =>
         String(c.charCodeAt(0) - (c < '০' ? 0x966 : 0x9e6)),
       )
-      // Indic OCR sometimes joins the price to the final vowel sign.
-      .replace(/([\u0900-\u09ff])(?=\d+(?:\.\d{1,2})?$)/u, '$1 ')
       .replace(/\s+/g, ' ');
     if (
       !line ||
@@ -20,42 +24,106 @@ export function parseMenu(text: string) {
       )
     )
       continue;
-    const match = line.match(
-      /^(.*?)(?:\s+|[.·…–—-]{2,}|[–—:-]|(?=₹))(?:(?:₹|rs\.?|inr)\s*)?(\d{1,5}(?:,\d{3})?(?:\.\d{1,2})?)\s*(?:\/-)?$/i,
-    );
-    if (!match) {
-      if (
-        !/\d/.test(line) &&
-        line.length <= 60 &&
-        !/[.!?]$/.test(line) &&
-        line.split(' ').length <= 5
-      )
-        category = line.replace(/[:|]+$/, '').trim();
+    const labels = line.match(size) ?? [];
+    if (
+      labels.length >= 2 &&
+      !line.replace(size, '').replace(/[\s/|,:-]/g, '')
+    ) {
+      columns = labels;
       continue;
     }
-    let name = match[1]
-      .replace(/^\s*(?:\d+[.)]\s*|[•*|]\s*)/, '')
-      .replace(/[.·…–—:\s-]+$/, '')
-      .trim();
-    if (!/\p{L}/u.test(name)) continue;
+    if (
+      heading.test(line.replace(/:$/, '')) ||
+      /^[^\d.!?]{2,50}:$/.test(line)
+    ) {
+      category = line.replace(/:$/, '');
+      columns = [];
+      continue;
+    }
+    if (
+      rows.length &&
+      /^(?:served|with |made |topped |contains |freshly |garnished |includes |lorem ipsum|a blend |prepared )/i.test(
+        line,
+      ) &&
+      !/\d/.test(line)
+    ) {
+      const prev = rows[rows.length - 1];
+      prev.description = (prev.description + ' ' + line).trim();
+      continue;
+    }
     let dietary: ScanRow['dietary'] = 'UNKNOWN';
-    name = name
+    line = line
+      .replace(/^\s*(?:\d+[.)]\s+|[•*|]\s*)/, '')
       .replace(
         /\s*[[(]\s*(non[- ]?veg(?:etarian)?|veg(?:etarian)?)\s*[\])]/i,
         (_, label: string) => {
           dietary = /^non/i.test(label) ? 'NON_VEGETARIAN' : 'VEGETARIAN';
           return '';
         },
+      );
+    const clean = line
+      .replace(
+        /₹|৳|(?:\b(?:rs\.?|inr)(?=\s|\d)|(?<=\d)\s*(?:rs\.?|inr)$)|(?:रुपये|रुपए|रुपया|रू\.?|रु\.?|টাকা|টাঃ|টা়?\.)(?=\s|\d|$)/gi,
+        ' ',
       )
+      .replace(/\/-$/, '')
       .trim();
-    const ambiguous =
-      /\d\s*(?:\/|\||\s+₹?)\s*$/.test(name) || /\d\s+[A-Za-z]/.test(name);
+    const prices = Array.from(clean.matchAll(money));
+    const values = prices.map((m) => m[0].replaceAll(',', ''));
+    const first = prices[0]?.index ?? clean.length;
+    const prefix = clean.slice(0, first);
+    const name = prefix.replace(/[.·…–—:\s-]+$/, '').trim();
+    const suffix = clean
+      .slice(first)
+      .replace(money, '')
+      .replace(size, '')
+      .replace(/[\s/|:()]/g, '');
+    const valid =
+      !!name &&
+      !suffix &&
+      !/[?]|(?:^|\s)[-−]\d/.test(clean) &&
+      !/[$€£]|,\s*$|\d\.\d{3}|-\d/.test(prefix) &&
+      !/[$€£]/.test(line) &&
+      values.every((v) => Number(v) > 0);
+    const names = labels.length >= 2 ? labels : columns;
+    const sized =
+      valid &&
+      values.length >= 2 &&
+      values.length === names.length &&
+      names.length <= 5 &&
+      new Set(names.map((n) => n.toLowerCase())).size === names.length &&
+      values.every((v) => Number(v) >= Number(values[0])) &&
+      ((columns.length && !labels.length) ||
+        (labels.length === values.length &&
+          Array.from(clean.matchAll(size)).every(
+            (m, i) =>
+              (m.index < prices[i].index &&
+                (!i || m.index > prices[i - 1].index)) ||
+              m.index < first,
+          )));
+    const simple =
+      valid &&
+      prices.length === 1 &&
+      names.length === 0 &&
+      labels.length < 2 &&
+      !/[-−]\d/.test(clean) &&
+      !/[/|]\s*$/.test(prefix) &&
+      !/[/|]$/.test(clean);
+    const baseName = sized
+      ? name
+          .replace(size, '')
+          .replace(/[ /|:()]+$/, '')
+          .trim()
+      : name;
     rows.push({
-      name,
       category,
-      price: ambiguous ? '' : match[2].replaceAll(',', ''),
+      name: simple || sized ? baseName : line,
       description: '',
       dietary,
+      price: simple || sized ? values[0] : '',
+      ...(sized
+        ? { sizes: names.map((n, i) => ({ name: n, price: values[i] })) }
+        : {}),
     });
   }
   return rows;

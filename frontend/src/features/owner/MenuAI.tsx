@@ -8,6 +8,8 @@ import { Button } from '@/components/ui';
 import { Field, selectStyle, urlProps } from './shared';
 
 export type ScanRow = {
+  sourcePage?: number;
+  sizes?: { name: string; price: string }[];
   name: string;
   category: string;
   description: string;
@@ -84,6 +86,7 @@ export function ScanMenu({
 }) {
   const [language, choose] = useState<'eng' | 'hin' | 'ben'>('eng');
   const [online, keepOnline] = useState<ScanRow[]>([]);
+  const [checked, acknowledge] = useState(false);
   const [warning, warn] = useState('');
   const [status, progress] = useState('');
   const [text, transcript] = useState('');
@@ -127,6 +130,14 @@ export function ScanMenu({
   const count = flags.filter(Boolean).length;
   const incomplete = rows.map(
     (d) =>
+      (!!d.sizes?.length &&
+        (d.sizes.length < 2 ||
+          d.sizes[0].price !== d.price ||
+          d.sizes.some(
+            (v) =>
+              !/^\d+(?:\.\d{1,2})?$/.test(v.price) ||
+              Number(v.price) < Number(d.price),
+          ))) ||
       !d.name.trim() ||
       !d.category.trim() ||
       !/^(?!0(?:\.0{1,2})?$)(?:0|[1-9]\d{0,9})(?:\.\d{1,2})?$/.test(d.price),
@@ -228,7 +239,8 @@ export function ScanMenu({
         )}
         {!!files.length && (
           <p className="text-sm text-muted">
-            Unclear pages may be scanned online. Check prices in ₹.
+            Unclear photos may be sent to an external scanning service. Check
+            prices in ₹.
           </p>
         )}
         {changed && (
@@ -243,7 +255,7 @@ export function ScanMenu({
         onClick={() =>
           run(async () => {
             try {
-              warn('');
+              acknowledge(false);
               const result = await scanPages(files, language, progress, resize);
               if (result.warning && rows.length && !result.rows.length)
                 throw Error(result.warning);
@@ -268,6 +280,14 @@ export function ScanMenu({
       {warning && (
         <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm">
           {warning}
+          <label className="mt-2 flex gap-2">
+            <input
+              type="checkbox"
+              checked={checked}
+              onChange={(e) => acknowledge(e.target.checked)}
+            />
+            I checked the affected pages and prices.
+          </label>
         </p>
       )}
       {busy && <p role="status">{status || 'Preparing your preview…'}</p>}
@@ -390,7 +410,10 @@ export function ScanMenu({
                 }
               >
                 <div className="flex flex-wrap items-center justify-between">
-                  <strong>Dish {i + 1}</strong>
+                  <strong>
+                    Dish {i + 1}
+                    {r.sourcePage ? ' · Page ' + r.sourcePage : ''}
+                  </strong>
                   <span className="text-amber-800">
                     {flags[i] || (incomplete[i] ? 'Missing details' : '')}
                   </span>
@@ -416,10 +439,19 @@ export function ScanMenu({
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <Field
-                    label="Price (₹)"
+                    label={
+                      r.sizes?.length ? r.sizes[0].name + ' (₹)' : 'Price (₹)'
+                    }
                     inputMode="decimal"
                     value={r.price}
-                    onChange={(e) => update(i, { price: e.target.value })}
+                    onChange={(e) =>
+                      update(i, {
+                        price: e.target.value,
+                        sizes: r.sizes?.map((v, n) =>
+                          n ? v : { ...v, price: e.target.value },
+                        ),
+                      })
+                    }
                   />
                   <label className="grid gap-2">
                     Diet
@@ -438,6 +470,29 @@ export function ScanMenu({
                     </select>
                   </label>
                 </div>
+                {r.sizes?.slice(1).map((size, n) => (
+                  <Field
+                    key={n}
+                    label={size.name + ' (₹)'}
+                    value={size.price}
+                    inputMode="decimal"
+                    onChange={(e) =>
+                      update(i, {
+                        sizes: r.sizes?.map((v, j) =>
+                          j === n + 1 ? { ...v, price: e.target.value } : v,
+                        ),
+                      })
+                    }
+                  />
+                ))}
+                {!!r.sizes?.length && (
+                  <Button
+                    variant="outline"
+                    onClick={() => update(i, { sizes: [], price: '' })}
+                  >
+                    Remove sizes
+                  </Button>
+                )}
                 <Field
                   label="Description"
                   required={false}
@@ -456,7 +511,13 @@ export function ScanMenu({
           )}
           <Button
             className="w-full"
-            disabled={changed || invalid || count > 0 || rows.length > 500}
+            disabled={
+              (!!warning && !checked) ||
+              changed ||
+              invalid ||
+              count > 0 ||
+              rows.length > 500
+            }
             onClick={preview}
           >
             Preview import

@@ -4,9 +4,15 @@ import { parseMenu } from './parseMenu';
 import type { ScanRow } from './MenuAI';
 
 const onlineResult = z.object({
+  incompletePages: z.array(z.number().int().min(1).max(3)),
   dishes: z
     .array(
       z.object({
+        sourcePage: z.number().int().min(1).max(3),
+        sizes: z
+          .array(z.object({ name: z.string(), price: z.string() }))
+          .max(5)
+          .optional(),
         name: z.string(),
         category: z.string(),
         price: z.string(),
@@ -64,7 +70,8 @@ export async function scanPages(
         )
       );
     });
-  let online: ScanRow[] = [];
+  const online: ScanRow[] = [];
+  const review = new Set<number>();
   let warning = '';
   if (failed.length) {
     progress('Reading unclear pages…');
@@ -77,7 +84,19 @@ export async function scanPages(
         if (bytes > 2500000) throw Error();
         form.append('photos', photo, 'page-' + (i + 1) + '.jpg');
       }
-      online = (await staff('menu/ai/scan', onlineResult, 'POST', form)).dishes;
+      const response = onlineResult.parse(
+        await staff('menu/ai/scan', onlineResult, 'POST', form),
+      );
+      if (response.dishes.some((d) => d.sourcePage > failed.length))
+        throw Error();
+      for (const [offset, index] of failed.entries()) {
+        const matches = response.dishes
+          .filter((d) => d.sourcePage === offset + 1)
+          .map((d) => ({ ...d, sourcePage: index + 1 }));
+        if (!matches.length || response.incompletePages.includes(offset + 1))
+          review.add(index + 1);
+        online.push(...matches);
+      }
     } catch {
       warning =
         'Could not read ' +
@@ -86,18 +105,55 @@ export async function scanPages(
         '. Try a clearer photo or add missing dishes.';
     }
   }
-  if (online.some((d) => /^lorem\s+ipsum[. ]*$/i.test(d.name))) {
-    online = online.map((d) =>
-      /^lorem\s+ipsum[. ]*$/i.test(d.name) ? { ...d, name: '' } : d,
-    );
-    warning = 'Enter dish names for the sample items and check prices in ₹.';
+
+  const rows = local.flatMap((list, i): ScanRow[] => {
+    const external = online.filter((row) => row.sourcePage === i + 1);
+    if (!external.length) return list.map((d) => ({ ...d, sourcePage: i + 1 }));
+    const used = new Set<number>();
+    for (const d of list) {
+      const match = external.findIndex(
+        (r, j) =>
+          !used.has(j) &&
+          r.name.toLowerCase() === d.name.toLowerCase() &&
+          (!d.category ||
+            r.category.toLowerCase() === d.category.toLowerCase()) &&
+          Number(r.price) === Number(d.price) &&
+          !!d.price &&
+          (!d.sizes?.length ||
+            JSON.stringify(r.sizes) === JSON.stringify(d.sizes)),
+      );
+      if (match >= 0) {
+        const matched = external[match];
+        if (!matched.description) matched.description = d.description;
+        if (matched.dietary === 'UNKNOWN') matched.dietary = d.dietary;
+        else if (d.dietary !== 'UNKNOWN' && matched.dietary !== d.dietary) {
+          matched.dietary = 'UNKNOWN';
+          review.add(i + 1);
+        }
+        used.add(match);
+        continue;
+      }
+      review.add(i + 1);
+      external.push({ ...d, sourcePage: i + 1 });
+      used.add(external.length - 1);
+    }
+    return external;
+  });
+  if (review.size)
+    warning +=
+      ' Check page ' +
+      [...review].join(', ') +
+      '. Some dishes may be missing or prices may differ. Compare with the original before importing.';
+  if (rows.some((d) => /^lorem\s+ipsum[. ]*$/i.test(d.name))) {
+    for (const d of rows) if (/^lorem\s+ipsum[. ]*$/i.test(d.name)) d.name = '';
+    warning += ' Enter dish names for the sample items and check prices in ₹.';
   }
-  // Keep each successful local page. Never include a replaced page twice.
-  const keep = (_: unknown, i: number) => !online.length || !failed.includes(i);
+  if (rows.some((d) => !d.price))
+    warning += ' Missing or ambiguous prices need review.';
   return {
-    rows: [...local.filter(keep).flat(), ...online],
-    text: pages.filter(keep).join('\n\n').trim(),
+    rows,
+    text: pages.join('\n\n').trim(),
     online,
-    warning,
+    warning: warning.trim(),
   };
 }

@@ -102,54 +102,60 @@ export class MenuRepository {
     });
   }
   async addItem(restaurantId: string, input: ItemInput) {
-    await checkPhotos(this.db, restaurantId, [input.imageUrl]);
-    const { categoryId, name, description, imageUrl, available, price } = input;
-    return this.db.menuItem.create({
-      data: {
-        category: { connect: key(restaurantId, categoryId) },
-        name,
-        description,
-        sizes: input.sizes?.map((o) => ({
-          name: o.name,
-          price: new Prisma.Decimal(o.price).toFixed(2),
-        })),
-        extras: input.extras?.map((o) => ({
-          name: o.name,
-          price: new Prisma.Decimal(o.price).toFixed(2),
-        })),
-        dietary: input.dietary,
-        imageUrl,
-        available,
-        price: new Prisma.Decimal(price),
-      },
-      select: item,
+    return this.db.$transaction(async (tx) => {
+      await checkPhotos(tx, restaurantId, [input.imageUrl]);
+      const { categoryId, name, description, imageUrl, available, price } =
+        input;
+      return tx.menuItem.create({
+        data: {
+          category: { connect: key(restaurantId, categoryId) },
+          name,
+          description,
+          sizes: input.sizes?.map((o) => ({
+            name: o.name,
+            price: new Prisma.Decimal(o.price).toFixed(2),
+          })),
+          extras: input.extras?.map((o) => ({
+            name: o.name,
+            price: new Prisma.Decimal(o.price).toFixed(2),
+          })),
+          dietary: input.dietary,
+          imageUrl,
+          available,
+          price: new Prisma.Decimal(price),
+        },
+        select: item,
+      });
     });
   }
   async editItem(restaurantId: string, id: string, input: EditItem) {
-    await checkPhotos(this.db, restaurantId, [input.imageUrl]);
-    const { categoryId, name, description, imageUrl, available, price } = input;
-    return this.db.menuItem.update({
-      where: key(restaurantId, id),
-      data: {
-        category: categoryId
-          ? { connect: key(restaurantId, categoryId) }
-          : undefined,
-        name,
-        description,
-        sizes: input.sizes?.map((o) => ({
-          name: o.name,
-          price: new Prisma.Decimal(o.price).toFixed(2),
-        })),
-        extras: input.extras?.map((o) => ({
-          name: o.name,
-          price: new Prisma.Decimal(o.price).toFixed(2),
-        })),
-        dietary: input.dietary,
-        imageUrl,
-        available,
-        price: price === undefined ? undefined : new Prisma.Decimal(price),
-      },
-      select: item,
+    return this.db.$transaction(async (tx) => {
+      await checkPhotos(tx, restaurantId, [input.imageUrl]);
+      const { categoryId, name, description, imageUrl, available, price } =
+        input;
+      return tx.menuItem.update({
+        where: key(restaurantId, id),
+        data: {
+          category: categoryId
+            ? { connect: key(restaurantId, categoryId) }
+            : undefined,
+          name,
+          description,
+          sizes: input.sizes?.map((o) => ({
+            name: o.name,
+            price: new Prisma.Decimal(o.price).toFixed(2),
+          })),
+          extras: input.extras?.map((o) => ({
+            name: o.name,
+            price: new Prisma.Decimal(o.price).toFixed(2),
+          })),
+          dietary: input.dietary,
+          imageUrl,
+          available,
+          price: price === undefined ? undefined : new Prisma.Decimal(price),
+        },
+        select: item,
+      });
     });
   }
   async removeItem(restaurantId: string, id: string) {
