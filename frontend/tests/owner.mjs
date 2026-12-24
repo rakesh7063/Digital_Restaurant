@@ -228,7 +228,9 @@ export async function verifyOwner(browser, base, credentials, errors) {
   };
   await p.route('**/api/v1/menu/ai/scan', block);
   await btn('Scan menu photos').click();
-  await expect(field('Use paid OpenRouter scanning')).not.toBeChecked();
+  await expect(dialog).not.toContainText(
+    /OpenRouter|API key|credits|free menu|paid scanning/i,
+  );
   await field('Menu photos').setInputFiles({
     name: 'menu.png',
     mimeType: 'image/png',
@@ -242,43 +244,14 @@ export async function verifyOwner(browser, base, credentials, errors) {
   await btn('Preview import').click();
   await expect(dialog).toContainText('Filter Coffee');
   expect(uploads).toBe(0);
-  await btn('Cancel').click();
+  await expect(dialog).not.toContainText('AI-');
   await p.unroute('**/api/v1/menu/ai/scan', block);
-  // The paid provider is simulated. The signed workbook and import use the real API.
-  const scanned = {
-    name: 'Cardamom Milk',
-    category: 'Coolers',
-    description: 'Warm milk',
-    dietary: 'UNKNOWN',
-    price: '65',
-  };
-  await p.route(
-    '**/api/v1/menu/ai/scan',
-    (route) =>
-      route.fulfill({
-        json: {
-          dishes: [{ ...scanned, name: 'Mint Lime Soda' }, scanned, scanned],
-        },
-      }),
-    { times: 1 },
-  );
-  await btn('Scan menu photos').click();
-  await field('Menu photos').setInputFiles({
-    name: 'test.png',
-    mimeType: 'image/png',
-    buffer: PNG.sync.write(new PNG({ width: 10, height: 10, fill: true })),
-  });
-  await field('Use paid OpenRouter scanning').check();
-  await btn('Scan with OpenRouter (paid)').click();
-  await btn('Resolve duplicates (2)').click();
-  await expect(dialog).toContainText('0 duplicates');
-  await btn('Preview import').click();
-  await expect(dialog).toContainText('Cardamom Milk');
   await btn('Review changes').click();
   await btn('Confirm import').click();
   await btn('Done').click();
-  await field('Find dishes').fill('Cardamom Milk');
-  await btn('Edit Cardamom Milk').click();
+  await field('Find dishes').fill('Filter Coffee');
+  await btn('Specials').click();
+  await btn('Edit Filter Coffee').click();
   await expect(btn('Generate dish image')).toHaveCount(0);
   await btn('Cancel').click();
   await link('Tables & QR');

@@ -1,23 +1,18 @@
 import { parseMenu } from './parseMenu';
 import { useState, useEffect } from 'react';
-import { ScanLine } from 'lucide-react';
-import { z } from 'zod';
-import { Button, Input } from '@/components/ui';
-import { staff } from '@/lib/api';
+import { ImagePlus, ScanLine } from 'lucide-react';
+
+import { Button } from '@/components/ui';
+
 import { Field, selectStyle, urlProps } from './shared';
 
-const result = z.object({
-  dishes: z.array(
-    z.object({
-      category: z.string(),
-      name: z.string(),
-      description: z.string(),
-      price: z.string(),
-      dietary: z.enum(['UNKNOWN', 'VEGETARIAN', 'NON_VEGETARIAN']),
-    }),
-  ),
-});
-export type ScanRow = z.infer<typeof result>['dishes'][number];
+export type ScanRow = {
+  name: string;
+  category: string;
+  description: string;
+  price: string;
+  dietary: 'UNKNOWN' | 'VEGETARIAN' | 'NON_VEGETARIAN';
+};
 const normal = (text: string) =>
   text.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 type Identity = { category: string; name: string };
@@ -32,7 +27,7 @@ export function duplicates(rows: Identity[], existing: Identity[]) {
     return prior ?? '';
   });
 }
-async function resize(file: File, local = false) {
+async function resize(file: File) {
   if (
     !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
     file.size > 12000000
@@ -46,14 +41,13 @@ async function resize(file: File, local = false) {
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = 'white';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  if (local) ctx.filter = 'grayscale(1) contrast(1.25)';
+  ctx.filter = 'grayscale(1) contrast(1.25)';
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
   return new Promise<Blob>((resolve, reject) =>
     canvas.toBlob(
       (b) => (b ? resolve(b) : reject(Error('Could not process photo.'))),
-      local ? 'image/png' : 'image/jpeg',
-      0.82,
+      'image/png',
     ),
   );
 }
@@ -83,7 +77,6 @@ export function ScanMenu({
   run: (fn: () => Promise<void>) => Promise<void>;
   preview: () => void;
 }) {
-  const [paid, setPaid] = useState(false);
   const [language, choose] = useState<'eng' | 'hin' | 'ben'>('eng');
   const [status, progress] = useState('');
   const [text, transcript] = useState('');
@@ -104,103 +97,75 @@ export function ScanMenu({
   };
   return (
     <fieldset disabled={busy} className="min-w-0 space-y-4">
-      <div className="rounded-2xl bg-teal-50 p-4 text-sm text-teal-950">
-        <ScanLine className="mb-2" />
-        <strong>Free menu scanner</strong>
-        <p className="mt-1">
-          Choose up to three clear, single-column menu pages. Place each price
-          at the end of its dish line.
-        </p>
-        <label className="mt-3 flex items-center gap-2">
-          <input
-            type="checkbox"
-            checked={paid}
-            onChange={(e) => setPaid(e.target.checked)}
-          />
-          Use paid OpenRouter scanning
-        </label>
-        {paid ? (
-          <p className="mt-2 font-semibold text-amber-900">
-            Photos will be sent to OpenAI via OpenRouter and may cost credits.
-            Remove private details.
-          </p>
-        ) : (
-          <>
-            <p className="my-2">
-              Photos stay on this device. No API key or credits needed. Only
-              menu rows are sent for import.
-            </p>
-            <label className="grid gap-1">
-              Menu language
-              <select
-                className={selectStyle}
-                value={language}
-                onChange={(e) => choose(e.target.value as typeof language)}
-              >
-                <option value="eng">English</option>
-                <option value="hin">Hindi + English</option>
-                <option value="ben">Bengali + English</option>
-              </select>
-            </label>
-          </>
-        )}
-      </div>
-      <label className="grid gap-2 font-semibold">
-        Menu photos
-        <Input
+      <label className="grid gap-2 text-sm font-semibold">
+        Menu language
+        <select
+          className={selectStyle}
+          value={language}
+          onChange={(e) => choose(e.target.value as typeof language)}
+        >
+          <option value="eng">English</option>
+          <option value="hin">Hindi + English</option>
+          <option value="ben">Bengali + English</option>
+        </select>
+      </label>
+      <label className="flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-teal-700/30 bg-teal-50/50 px-4 py-6 text-center text-sm hover:bg-teal-50 focus-within:ring-2 focus-within:ring-primary">
+        <input
+          className="sr-only"
+          aria-label="Menu photos"
           type="file"
           accept="image/jpeg,image/png,image/webp"
           multiple
           onChange={(e) => select(Array.from(e.target.files ?? []))}
         />
+        <ImagePlus className="size-7 text-primary" />
+        <span className="font-semibold text-primary">
+          {files.length ? 'Change photos' : 'Choose menu photos'}
+        </span>
+        <span className="text-muted">
+          {files.length
+            ? files.length +
+              (files.length === 1 ? ' photo selected' : ' photos selected')
+            : 'Up to 3 photos'}
+        </span>
+        {files.length > 0 && files.length <= 3 && (
+          <span className="flex gap-2">
+            {files.map((file, i) => (
+              <span
+                className="w-16 [&_img]:aspect-square [&_img]:object-cover"
+                key={i}
+              >
+                <OriginalPage file={file} />
+              </span>
+            ))}
+          </span>
+        )}
       </label>
       {files.length > 3 && <p role="alert">Choose up to three photos.</p>}
       <Button
+        className="w-full"
         disabled={!files.length || files.length > 3}
         onClick={() =>
           run(async () => {
-            if (!paid) {
-              try {
-                const { readPages } = await import('./localScan');
-                const raw = await readPages(files, language, progress, (f) =>
-                  resize(f, true),
-                );
-                if (!raw)
-                  throw Error(
-                    'No readable text. Try a brighter, closer photo.',
-                  );
-                const parsed = parseMenu(raw);
-                keep(files);
-                transcript(raw);
-                setRows(parsed);
-                remember([]);
-                return;
-              } finally {
-                progress('');
-              }
+            try {
+              const { readPages } = await import('./localScan');
+              const raw = await readPages(files, language, progress, resize);
+              if (!raw)
+                throw Error('No readable text. Try a brighter, closer photo.');
+              const parsed = parseMenu(raw);
+              keep(files);
+              transcript(raw);
+              setRows(parsed);
+              remember([]);
+              return;
+            } finally {
+              progress('');
             }
-            const form = new FormData();
-            let size = 0;
-            for (const f of files) {
-              const photo = await resize(f);
-              size += photo.size;
-              form.append('photos', photo, 'page.jpg');
-            }
-            if (size > 2500000)
-              throw Error('Photos are too large together. Try fewer pages.');
-            const data = await staff('menu/ai/scan', result, 'POST', form);
-            keep(files);
-            transcript('');
-            setRows(data.dishes);
-            remember([]);
           })
         }
       >
-        {paid
-          ? 'Scan with OpenRouter (paid)'
-          : rows.length
-            ? 'Replace scan'
-            : 'Scan & preview'}
+        <ScanLine />
+        {rows.length ? 'Scan again' : 'Scan & preview'}
       </Button>
       {busy && <p role="status">{status || 'Preparing your preview…'}</p>}
       {!!originals.length && (
@@ -218,11 +183,7 @@ export function ScanMenu({
           <summary className="cursor-pointer font-medium">
             Check extracted text
           </summary>
-          <p className="text-sm">
-            Compare every line. Unpriced lines can be mistaken for headings. Put
-            a category on its own line, then a dish and price, for example
-            Masala Dosa 125.
-          </p>
+          <p className="text-sm">Use one dish and price per line.</p>
           <textarea
             aria-label="Extracted text"
             className="mt-2 w-full rounded-xl border p-3"
@@ -237,15 +198,11 @@ export function ScanMenu({
               setRows(parseMenu(text));
             }}
           >
-            Rebuild rows from text
+            Update dishes
           </Button>
         </details>
       )}
-      {text && !rows.length && (
-        <p role="alert">
-          No rows selected. Check the extracted text or add a row.
-        </p>
-      )}
+      {text && !rows.length && <p role="alert">No dishes selected.</p>}
       {(text || rows.length > 0) && (
         <Button
           variant="outline"
@@ -280,16 +237,12 @@ export function ScanMenu({
       {!!rows.length && (
         <>
           <p className="font-semibold">
-            {rows.length} rows · {count} duplicates
+            {rows.length} {rows.length === 1 ? 'dish' : 'dishes'}
           </p>
-          <p className="text-sm">
-            Check every price and diet label against the original. Scanning can
-            miss digits. New dishes will be available to order once confirmed.
-          </p>
+          <p className="text-sm">Check prices and dietary labels.</p>
           {count > 0 && (
             <div className="space-y-2 rounded-xl bg-amber-50 p-3 text-sm">
-              Keep existing dishes and the first scanned copy in each category.
-              Edit a name to keep a different size.
+              Keep existing dishes and the first copy of each new dish.
               <Button
                 variant="outline"
                 onClick={() => {
@@ -305,7 +258,7 @@ export function ScanMenu({
             {rows.map((r, i) => (
               <article key={i} className="grid gap-2 rounded-xl border p-3">
                 <div className="flex flex-wrap items-center justify-between">
-                  <strong>Row {i + 1}</strong>
+                  <strong>Dish {i + 1}</strong>
                   <span className="text-amber-800">{flags[i]}</span>
                   <Button
                     variant="ghost"
@@ -365,10 +318,7 @@ export function ScanMenu({
             <p role="alert">Import up to 500 dishes per batch.</p>
           )}
           {invalid && (
-            <p role="alert">
-              Enter a category, dish name and positive price with up to two
-              decimals on every row.
-            </p>
+            <p role="alert">Check dish names, categories and prices.</p>
           )}
           <Button
             disabled={invalid || count > 0 || rows.length > 500}

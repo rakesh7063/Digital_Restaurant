@@ -247,4 +247,4 @@ Owners can open **Menu → Scan menu photos**. Choose up to three clear JPEG, PN
 
 Dish image generation is disabled. Existing photos and HTTPS image URLs still work.
 
-For optional paid OCR, explicitly select **Use paid OpenRouter scanning**. This sends photos to OpenAI via OpenRouter and requires a server-side OPENROUTER_API_KEY. Free scans never fall back to paid requests. See [deployment](docs/DEPLOYMENT.md#ai-menu-tools) and [API](docs/API.md#ai-menu-tools).
+The owner scanner runs on the device. No provider selection or account configuration is required.

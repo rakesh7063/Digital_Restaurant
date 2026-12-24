@@ -383,3 +383,9 @@ Free browser OCR is the default. The frontend serves Tesseract.js, WebAssembly a
 PASSED locally — backend build and lint, 19 backend unit tests, 69 integration tests against disposable PostgreSQL, backend browser workflow, frontend lint/typecheck and 85 tests. Playwright passed including real local OCR, duplicate handling, workbook preview and zero paid scan requests from the free flow. The optional paid scan was simulated. After that browser build, the parser was adjusted for Bengali prices joined to names and the new regression passed. Production-policy browser checks read synthetic English, Hindi and Bengali samples after fixing language asset loading. Loading English first corrected a missed leading price digit in a mixed-language test.
 
 MANUAL VERIFICATION REQUIRED — test actual printed menus and owner devices. Review every price and dietary label. Multi-column or blurry photos may need cropping or manual edits. No hosted deployment or live AI calls for this change.
+
+## Owner menu photo import — streamlined interface
+
+Removed provider, pricing and technical setup text from the owner scanner. Owners select a language and up to three photos, review the dishes, resolve duplicates and confirm. Scanned previews hide generated codes and Excel instructions. Photos stay local. The optional provider endpoint remains separate from this UI.
+
+PASSED — frontend production build, type checking, lint, 85 frontend tests and full Playwright suite with real browser photo recognition through confirmed import on disposable PostgreSQL. No provider upload occurred. Verified 360px layout in browser emulation. Hosted deployment and physical device checks were not performed.
