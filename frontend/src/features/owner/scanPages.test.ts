@@ -51,3 +51,24 @@ it('rejects invalid file types before either scanner', async () => {
   expect(readPages).not.toHaveBeenCalled();
   expect(staff).not.toHaveBeenCalled();
 });
+
+it('replaces partial columns and uncertain results without dropping sample rows', async () => {
+  vi.mocked(readPages).mockImplementation(
+    async (_files, _lang, _progress, _prepare, uncertain) => {
+      uncertain?.(1);
+      return ['Tea 20 Coffee 40', 'Mistake 55'];
+    },
+  );
+  const sample = { ...tea, name: 'Lorem ipsum', price: '2.10' };
+  vi.mocked(staff).mockResolvedValue({ dishes: [tea, sample, sample] });
+  const result = await run([photo, photo]);
+  expect(
+    (vi.mocked(staff).mock.calls[0][3] as FormData).getAll('photos'),
+  ).toHaveLength(2);
+  expect(result.rows.map((r) => [r.name, r.price])).toEqual([
+    ['Tea', '20'],
+    ['', '2.10'],
+    ['', '2.10'],
+  ]);
+  expect(result.warning).toContain('dish names');
+});

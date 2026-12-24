@@ -395,3 +395,13 @@ PASSED — frontend production build, type checking, lint, 85 frontend tests and
 Browser recognition runs first. Only pages without a dish and positive price, including failures to initialize or recognize, are resized and sent together to the existing owner-only OpenRouter endpoint. Successful local rows are retained, and owners see which pages need manual review if online recognition fails. One scan action, no provider selector or automatic paid retry. Partial recognition can still miss dishes or misread prices.
 
 PASSED locally — frontend production build including typecheck, lint, 90 unit tests and Playwright against isolated PostgreSQL. Browser OCR and import were real. The online response was simulated and the multipart request contained only the unreadable page. No new live provider charge, hosted deployment or physical device test.
+
+## 2026-12-24 — Menu photos and direct table ordering
+- PASSED locally. Edge flagged both supplied posters for fallback. Separate live OpenRouter scans returned 31 dishes and 15 placeholder lines. Confirm prices in INR and replace placeholder names before import. No sample menu was saved.
+- PASSED on Node 24. Both builds and lints, backend 19 unit and 69 integration tests on isolated PostgreSQL, frontend 91 tests and Playwright including QR to payment and reporting.
+- PASSED locally. An experimental Docker API returned 410 on session start and lacked menu scanning. Archived the local database, replaced only the API with this branch and verified the additive dish photo migration, matching LAN bundle, readiness and route guards. Rebuild the API when switching branches.
+- MANUAL VERIFICATION REQUIRED. Rescan the table QR on the physical phone. Hosted services unchanged.
+
+- OpenRouter 424 diagnostic: Docker key matched local configuration. Provider probes from Docker returned HTTP 200 for a blank test and both original menus together. Combined output counted 47 instead of 46 rows. Verify separately. Original upstream 403/404 detail unavailable.
+
+- Menu photo picker and review — PASSED locally. Separate selections append up to three pages. Added page preview, removal, duplicate checks, review filters and stale preview protection. Frontend 92 tests, lint and build passed. Edge 360px selection, enlargement and removal passed without horizontal overflow. Physical device testing pending.

@@ -75,3 +75,44 @@ it('reads regional digits and leaves multiple prices for review', () => {
     parseMenu('चाय २५\nকফি৪৫\nPizza 80 / 100').map((d) => d.price),
   ).toEqual(['25', '45', '']);
 });
+
+it('appends selections, protects the first three pages and permits re-selection after removal', async () => {
+  const user = userEvent.setup();
+  const photo = (name: string) =>
+    new File(['photo'], name, { type: 'image/jpeg' });
+  const a = photo('one.jpg'),
+    b = photo('two.jpg'),
+    c = photo('three.jpg');
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test');
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  try {
+    render(
+      <ScanMenu
+        rows={[]}
+        setRows={vi.fn()}
+        busy={false}
+        run={async (fn) => fn()}
+        preview={vi.fn()}
+        existing={[]}
+      />,
+    );
+    const add = (f: File | File[]) =>
+      user.upload(screen.getByLabelText('Menu photos'), f);
+    await add(a);
+    await add(b);
+    await add(b);
+    expect(screen.getByRole('alert').textContent).toContain('already selected');
+    await add([c, photo('four.jpg')]);
+    const names = () =>
+      screen.getAllByRole('img').map((img) => img.getAttribute('alt'));
+    expect(names()).toEqual(['one.jpg', 'two.jpg', 'three.jpg']);
+    await user.click(screen.getByLabelText('Preview page 2'));
+    expect(screen.getAllByAltText('two.jpg')).toHaveLength(2);
+    await user.click(screen.getByLabelText('Remove page 2'));
+    await add(b);
+    expect(names()).toEqual(['one.jpg', 'three.jpg', 'two.jpg']);
+  } finally {
+    cleanup();
+    vi.restoreAllMocks();
+  }
+});

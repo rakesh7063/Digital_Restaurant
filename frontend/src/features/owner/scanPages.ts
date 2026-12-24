@@ -37,17 +37,33 @@ export async function scanPages(
     throw Error(
       'Choose up to three JPEG, WebP or PNG photos, up to 12 MB each.',
     );
+  const unclear = new Set<number>();
   let pages: string[];
   try {
     const { readPages } = await import('./localScan');
-    pages = await readPages(files, language, progress, resize);
+    pages = await readPages(files, language, progress, resize, (i) =>
+      unclear.add(i),
+    );
   } catch {
     pages = files.map(() => '');
   }
   const local = pages.map(parseMenu);
   const failed = files
     .map((_, i) => i)
-    .filter((i) => !local[i].some((d) => d.name && Number(d.price) > 0));
+    .filter((i) => {
+      const lines = pages[i].split(/\n/).filter((line) => line.trim());
+      const valid = local[i].filter((d) => d.name && Number(d.price) > 0);
+      // Single-block OCR can join columns or retain just one price on a poster.
+      return (
+        unclear.has(i) ||
+        !valid.length ||
+        valid.length < local[i].length ||
+        lines.length > valid.length * 3 ||
+        lines.some((line) =>
+          /\d+(?:[.,]\d+)?\s+[^\d]*\p{L}.*\d|[$€£]|lorem ipsum/iu.test(line),
+        )
+      );
+    });
   let online: ScanRow[] = [];
   let warning = '';
   if (failed.length) {
@@ -69,6 +85,12 @@ export async function scanPages(
         failed.map((i) => i + 1).join(', ') +
         '. Try a clearer photo or add missing dishes.';
     }
+  }
+  if (online.some((d) => /^lorem\s+ipsum[. ]*$/i.test(d.name))) {
+    online = online.map((d) =>
+      /^lorem\s+ipsum[. ]*$/i.test(d.name) ? { ...d, name: '' } : d,
+    );
+    warning = 'Enter dish names for the sample items and check prices in ₹.';
   }
   // Keep each successful local page. Never include a replaced page twice.
   const keep = (_: unknown, i: number) => !online.length || !failed.includes(i);

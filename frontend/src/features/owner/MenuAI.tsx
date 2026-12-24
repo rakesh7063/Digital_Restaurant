@@ -1,7 +1,7 @@
 import { scanPages } from './scanPages';
 import { parseMenu } from './parseMenu';
 import { useState, useEffect } from 'react';
-import { ImagePlus, ScanLine } from 'lucide-react';
+import { ImagePlus, ScanLine, X, ZoomIn } from 'lucide-react';
 
 import { Button } from '@/components/ui';
 
@@ -52,7 +52,7 @@ async function resize(file: File, online = false) {
     canvas.toBlob(
       (b) => (b ? resolve(b) : reject(Error('Could not process photo.'))),
       online ? 'image/jpeg' : 'image/png',
-      0.78,
+      online && scale === 1 ? 0.95 : 0.78,
     ),
   );
 }
@@ -90,14 +90,49 @@ export function ScanMenu({
   const [originals, keep] = useState<File[]>([]);
   const [files, select] = useState<File[]>([]);
   const [undo, remember] = useState<ScanRow[]>([]);
+  const [expanded, expand] = useState<File>();
+  const [selectionError, report] = useState('');
+  const [issuesOnly, filter] = useState(false);
+  const changed =
+    originals.length > 0 &&
+    (files.length !== originals.length ||
+      files.some((f, i) => originals[i] !== f));
+  function addPhotos(incoming: File[]) {
+    const next = [...files];
+    const errors = new Set<string>();
+    for (const photo of incoming) {
+      if (
+        !['image/jpeg', 'image/png', 'image/webp'].includes(photo.type) ||
+        !photo.size ||
+        photo.size > 12000000
+      ) {
+        errors.add('Choose JPEG, PNG or WebP photos up to 12 MB each.');
+      } else if (
+        next.some(
+          (f) =>
+            f.name === photo.name &&
+            f.size === photo.size &&
+            f.lastModified === photo.lastModified,
+        )
+      ) {
+        errors.add('Photo already selected.');
+      } else if (next.length === 3) {
+        errors.add('Only three photos fit. Remove a page to add another.');
+      } else next.push(photo);
+    }
+    report([...errors].join(' '));
+    select(next);
+  }
   const flags = duplicates(rows, existing);
   const count = flags.filter(Boolean).length;
-  const invalid = rows.some(
+  const incomplete = rows.map(
     (d) =>
       !d.name.trim() ||
       !d.category.trim() ||
       !/^(?!0(?:\.0{1,2})?$)(?:0|[1-9]\d{0,9})(?:\.\d{1,2})?$/.test(d.price),
   );
+  const invalid = incomplete.some(Boolean);
+  const issues = incomplete.filter((bad, i) => bad || flags[i]).length;
   const update = (i: number, patch: Partial<ScanRow>) => {
     remember([]);
     setRows(rows.map((r, j) => (i === j ? { ...r, ...patch } : r)));
@@ -116,44 +151,92 @@ export function ScanMenu({
           <option value="ben">Bengali + English</option>
         </select>
       </label>
-      <label className="flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-teal-700/30 bg-teal-50/50 px-4 py-6 text-center text-sm hover:bg-teal-50 focus-within:ring-2 focus-within:ring-primary">
-        <input
-          className="sr-only"
-          aria-label="Menu photos"
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          multiple
-          onChange={(e) => select(Array.from(e.target.files ?? []))}
-        />
-        <ImagePlus className="size-7 text-primary" />
-        <span className="font-semibold text-primary">
-          {files.length ? 'Change photos' : 'Choose menu photos'}
-        </span>
-        <span className="text-muted">
-          {files.length
-            ? files.length +
-              (files.length === 1 ? ' photo selected' : ' photos selected')
-            : 'Up to 3 photos'}
-        </span>
-        {files.length > 0 && files.length <= 3 && (
-          <span className="flex gap-2">
-            {files.map((file, i) => (
-              <span
-                className="w-16 [&_img]:aspect-square [&_img]:object-cover"
-                key={i}
-              >
-                <OriginalPage file={file} />
-              </span>
-            ))}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between text-sm font-semibold">
+          Menu pages
+          <span
+            aria-live="polite"
+            className="rounded-full bg-teal-50 px-3 py-1 text-teal-800"
+          >
+            {files.length} of 3
           </span>
+        </div>
+        {!!files.length && (
+          <div className="grid grid-cols-3 gap-2">
+            {files.map((file, i) => (
+              <div key={i} className="relative min-w-0">
+                <button
+                  type="button"
+                  aria-label={'Preview page ' + (i + 1)}
+                  aria-pressed={expanded === file}
+                  className="w-full overflow-hidden rounded-xl border bg-stone-50 text-sm font-medium aria-pressed:ring-2 aria-pressed:ring-primary"
+                  onClick={() => expand(expanded === file ? undefined : file)}
+                >
+                  <span className="flex aspect-[3/4] items-center [&_img]:h-full [&_img]:object-contain">
+                    <OriginalPage file={file} />
+                  </span>
+                  <span className="flex items-center justify-center gap-1 bg-white py-2">
+                    Page {i + 1}
+                    <ZoomIn className="size-4" />
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={'Remove page ' + (i + 1)}
+                  className="absolute right-0 top-0 grid size-10 place-items-center rounded-full bg-black/75 text-white"
+                  onClick={() => {
+                    if (expanded === file) expand(undefined);
+                    select(files.filter((f) => f !== file));
+                    report('');
+                  }}
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+            ))}
+          </div>
         )}
-      </label>
-      {files.length > 0 && files.length <= 3 && (
-        <p className="text-sm text-muted">
-          Only unreadable pages are sent for online scanning.
-        </p>
-      )}
-      {files.length > 3 && <p role="alert">Choose up to three photos.</p>}
+        {expanded && (
+          <div className="space-y-2">
+            <OriginalPage file={expanded} />
+            <Button variant="outline" onClick={() => expand(undefined)}>
+              Close photo
+            </Button>
+          </div>
+        )}
+        {files.length < 3 && (
+          <label className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-teal-700/30 bg-teal-50/50 px-3 py-5 text-sm font-semibold text-primary hover:bg-teal-50 focus-within:ring-2 focus-within:ring-primary">
+            <input
+              className="sr-only"
+              aria-label="Menu photos"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              multiple
+              onChange={(e) => {
+                addPhotos(Array.from(e.currentTarget.files ?? []));
+                e.currentTarget.value = '';
+              }}
+            />
+            <ImagePlus className="size-5" />
+            {files.length ? 'Add more photos' : 'Choose menu photos'}
+          </label>
+        )}
+        {selectionError && (
+          <p role="alert" className="text-sm text-amber-900">
+            {selectionError}
+          </p>
+        )}
+        {!!files.length && (
+          <p className="text-sm text-muted">
+            Unclear pages may be scanned online. Check prices in ₹.
+          </p>
+        )}
+        {changed && (
+          <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm">
+            Pages changed. Scan again to replace the previous dishes and edits.
+          </p>
+        )}
+      </div>
       <Button
         className="w-full"
         disabled={!files.length || files.length > 3}
@@ -165,6 +248,8 @@ export function ScanMenu({
               if (result.warning && rows.length && !result.rows.length)
                 throw Error(result.warning);
               keep(files);
+              expand(undefined);
+              filter(false);
               transcript(result.text);
               keepOnline(result.online);
               warn(result.warning);
@@ -256,9 +341,26 @@ export function ScanMenu({
       )}
       {!!rows.length && (
         <>
-          <p className="font-semibold">
-            {rows.length} {rows.length === 1 ? 'dish' : 'dishes'}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-teal-950 p-4 text-white">
+            <div>
+              <strong className="text-lg">
+                {rows.length} {rows.length === 1 ? 'dish' : 'dishes'}
+              </strong>
+              <p className="text-sm text-teal-100">
+                {rows.length - issues} ready
+              </p>
+            </div>
+            {issues > 0 && (
+              <button
+                type="button"
+                aria-pressed={issuesOnly}
+                onClick={() => filter(!issuesOnly)}
+                className="rounded-full bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-950"
+              >
+                {issuesOnly ? 'Show all' : issues + ' to review'}
+              </button>
+            )}
+          </div>
           <p className="text-sm">Check prices and dietary labels.</p>
           {count > 0 && (
             <div className="space-y-2 rounded-xl bg-amber-50 p-3 text-sm">
@@ -276,10 +378,22 @@ export function ScanMenu({
           )}
           <div className="max-h-[44dvh] space-y-3 overflow-auto">
             {rows.map((r, i) => (
-              <article key={i} className="grid gap-2 rounded-xl border p-3">
+              <article
+                key={i}
+                className={
+                  issuesOnly && issues && !incomplete[i] && !flags[i]
+                    ? 'hidden gap-2 rounded-xl border border-teal-100 p-3 focus-within:grid'
+                    : 'grid gap-2 rounded-xl border p-3 ' +
+                      (incomplete[i] || flags[i]
+                        ? 'border-amber-300 bg-amber-50/50'
+                        : 'border-teal-100')
+                }
+              >
                 <div className="flex flex-wrap items-center justify-between">
                   <strong>Dish {i + 1}</strong>
-                  <span className="text-amber-800">{flags[i]}</span>
+                  <span className="text-amber-800">
+                    {flags[i] || (incomplete[i] ? 'Missing details' : '')}
+                  </span>
                   <Button
                     variant="ghost"
                     onClick={() => {
@@ -341,7 +455,8 @@ export function ScanMenu({
             <p role="alert">Check dish names, categories and prices.</p>
           )}
           <Button
-            disabled={invalid || count > 0 || rows.length > 500}
+            className="w-full"
+            disabled={changed || invalid || count > 0 || rows.length > 500}
             onClick={preview}
           >
             Preview import

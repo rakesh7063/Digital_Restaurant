@@ -4,6 +4,7 @@ export async function readPages(
   language: 'eng' | 'hin' | 'ben',
   progress: (s: string) => void,
   prepare: (f: File) => Promise<Blob>,
+  uncertain?: (index: number) => void,
 ) {
   progress('Loading the scanner…');
   const languages = language === 'eng' ? 'eng' : 'eng+' + language;
@@ -54,6 +55,7 @@ export async function readPages(
       try {
         const image = await prepare(file);
         const { data } = await worker.recognize(image);
+        if (data.confidence < 70) uncertain?.(page - 1);
         pages.push(data.text.trim());
       } catch {
         pages.push('');
