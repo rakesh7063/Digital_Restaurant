@@ -1,3 +1,4 @@
+import { isPhoto } from './photos';
 import { Dietary, MenuItem, MenuCategory, Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 
@@ -73,6 +74,7 @@ export function plan(
     if (!/^(yes|no)$/i.test(avail)) errors.push('Available must be YES or NO.');
     if (
       image &&
+      !isPhoto(image) &&
       (image.length > 2048 ||
         !/^https:\/\/[a-z0-9.-]+(?::\d+)?(?:[/?#][^\s]*)?$/i.test(image) ||
         !URL.canParse(image))

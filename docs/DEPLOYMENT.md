@@ -94,3 +94,9 @@ Use [the VPS runbook](VPS_PILOT.md) for one HTTPS origin serving React, /api and
 ### Password recovery regression
 
 The login and recovery pages both label a control Email address. A lazy route transition can retain the login form long enough for a browser test to fill it. Native required-field validation then prevents the empty recovery form from posting. Scope the field to the recovery form, register the response listener before submission and check the body and status. CI exercises both the loopback inbox (202, link redemption and login) and isolated HTTPS (503, visible unavailable alert). The rehearsal explicitly blanks SMTP settings even when host settings are present.
+
+## AI menu tools
+
+Use an isolated database on ai-enhanchment, based on render-demo 4ca9082. Keep the separate first-order verification development database isolated. Back up and run npm ci, npm run generate and npm run migrate from backend with the correct connection. Verify migration 20261224120000_dish_photos. Deploy the matching frontend and API. Local Docker Compose reads the root .env and compose.release.yml forwards OPENROUTER_API_KEY only to the API. Never use a VITE_ prefix. Restart the API after setting the key. Allow HTTPS to openrouter.ai and a 90-second proxy timeout.
+
+Use a capped key and a non-sensitive sample to check OCR accuracy and generated photos before rollout. Each generation stores up to 512000 WebP bytes in PostgreSQL. Unlinked previews stay private but are retained. Monitor disk usage and include them in backups. Remove the key and restart to disable paid operations. Keep the serving route and table for saved photos.

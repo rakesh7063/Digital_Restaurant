@@ -203,6 +203,59 @@ export async function verifyOwner(browser, base, credentials, errors) {
   await expect(dialog).toContainText('Mint Lime Soda');
   await expect(dialog).not.toContainText('Ghee Roast Dosa');
   await btn('Cancel').click();
+  // The paid provider is simulated. The signed workbook and import use the real API.
+  const scanned = {
+    name: 'Cardamom Milk',
+    category: 'Coolers',
+    description: 'Warm milk',
+    dietary: 'UNKNOWN',
+    price: '65',
+  };
+  await p.route(
+    '**/api/v1/menu/ai/scan',
+    (route) =>
+      route.fulfill({
+        json: {
+          dishes: [{ ...scanned, name: 'Mint Lime Soda' }, scanned, scanned],
+        },
+      }),
+    { times: 1 },
+  );
+  await btn('Scan menu photos').click();
+  await field('Menu photos').setInputFiles({
+    name: 'test.png',
+    mimeType: 'image/png',
+    buffer: PNG.sync.write(new PNG({ width: 10, height: 10, fill: true })),
+  });
+  await btn('Scan & preview').click();
+  await btn('Resolve duplicates (2)').click();
+  await expect(dialog).toContainText('0 duplicates');
+  await btn('Preview import').click();
+  await expect(dialog).toContainText('Cardamom Milk');
+  await btn('Review changes').click();
+  await btn('Confirm import').click();
+  await btn('Done').click();
+  await field('Find dishes').fill('Cardamom Milk');
+  await btn('Edit Cardamom Milk').click();
+  await p.route(
+    '**/api/v1/menu/ai/image',
+    (route) =>
+      route.fulfill({
+        json: {
+          imageUrl: '/api/v1/menu/photos/' + randomUUID(),
+          preview:
+            'data:image/png;base64,' +
+            PNG.sync
+              .write(new PNG({ width: 10, height: 10, fill: true }))
+              .toString('base64'),
+        },
+      }),
+    { times: 1 },
+  );
+  await btn('Generate dish image').click();
+  await expect(dialog.getByRole('img', { name: 'Dish preview' })).toBeVisible();
+  await btn('Restore original').click();
+  await btn('Cancel').click();
   await link('Tables & QR');
   await btn('Add table').click();
   await field('Table name').fill('Roof');

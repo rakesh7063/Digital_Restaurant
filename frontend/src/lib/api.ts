@@ -101,7 +101,8 @@ export async function request<T>(
 ) {
   const headers = new Headers();
   if (access) headers.set('Authorization', 'Bearer ' + access);
-  const excel = path.startsWith('menu/excel/');
+  const ai = path.startsWith('menu/ai/');
+  const excel = path.startsWith('menu/excel/') || path === 'menu/ai/workbook';
   if (body && !(body instanceof FormData))
     headers.set('Content-Type', 'application/json');
   const response = await fetch('/api/v1/' + path, {
@@ -109,13 +110,16 @@ export async function request<T>(
     headers,
     cache: 'no-store',
     body: body instanceof FormData ? body : JSON.stringify(body),
-    signal: AbortSignal.timeout(excel ? 45000 : 15000),
+    signal: AbortSignal.timeout(ai ? 90000 : excel ? 45000 : 15000),
   }).catch(() => {
     throw new ApiError(0);
   });
   if (!response.ok) {
     const error = new ApiError(response.status);
-    if (excel && [400, 403, 409, 413].includes(response.status)) {
+    if (
+      (ai || excel) &&
+      [400, 403, 409, 413, 429, 502, 503].includes(response.status)
+    ) {
       const detail = await response.json().catch(() => null);
       if (typeof detail?.message === 'string') error.message = detail.message;
     }

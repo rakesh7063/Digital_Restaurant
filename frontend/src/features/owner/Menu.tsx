@@ -1,3 +1,4 @@
+import { DishImage } from './MenuAI';
 import { BulkMenu } from './BulkMenu';
 import { Options, optionValues } from './Options';
 import { Dietary, choices } from '@/components/Dietary';
@@ -15,7 +16,6 @@ import {
   selectStyle,
   useSave,
   value,
-  urlProps,
 } from './shared';
 export function Menu({ scope, owner }: Props) {
   const q = useQuery({ queryKey: [...scope, 'inventory'], queryFn: inventory });
@@ -230,12 +230,7 @@ export function Menu({ scope, owner }: Props) {
                   maxLength={500}
                   defaultValue={dish?.description ?? ''}
                 />
-                <Field
-                  label="Image URL"
-                  name="imageUrl"
-                  {...urlProps}
-                  defaultValue={dish?.imageUrl}
-                />
+                <DishImage initial={dish?.imageUrl} owner={owner} />
                 <Options dishName={dishName} dish={dish} />
                 <label className="flex min-h-11 items-center gap-3">
                   <input

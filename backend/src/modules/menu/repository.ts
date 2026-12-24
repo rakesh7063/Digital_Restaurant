@@ -1,3 +1,4 @@
+import { checkPhotos } from './photos';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Database } from '../../database/database.module';
@@ -100,7 +101,8 @@ export class MenuRepository {
       select: item,
     });
   }
-  addItem(restaurantId: string, input: ItemInput) {
+  async addItem(restaurantId: string, input: ItemInput) {
+    await checkPhotos(this.db, restaurantId, [input.imageUrl]);
     const { categoryId, name, description, imageUrl, available, price } = input;
     return this.db.menuItem.create({
       data: {
@@ -123,7 +125,8 @@ export class MenuRepository {
       select: item,
     });
   }
-  editItem(restaurantId: string, id: string, input: EditItem) {
+  async editItem(restaurantId: string, id: string, input: EditItem) {
+    await checkPhotos(this.db, restaurantId, [input.imageUrl]);
     const { categoryId, name, description, imageUrl, available, price } = input;
     return this.db.menuItem.update({
       where: key(restaurantId, id),

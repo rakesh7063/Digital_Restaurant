@@ -1,3 +1,5 @@
+import { ScanMenu, type ScanRow } from './MenuAI';
+import { ScanLine } from 'lucide-react';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Download, FileSpreadsheet, Upload } from 'lucide-react';
@@ -35,6 +37,7 @@ const summary = z.object({
   categories: z.number(),
 });
 type Stage =
+  | 'Scan menu photos'
   | 'Import Excel'
   | 'Export Excel'
   | 'Import preview'
@@ -43,7 +46,7 @@ type Stage =
 type Props = {
   scope: string[];
   categories: { id: string; name: string }[];
-  dishes: { categoryId: string }[];
+  dishes: { categoryId: string; name: string }[];
 };
 function save(blob: Blob, name: string) {
   const a = document.createElement('a');
@@ -56,6 +59,7 @@ function save(blob: Blob, name: string) {
 }
 export function BulkMenu({ scope, categories, dishes }: Props) {
   const client = useQueryClient();
+  const [scanned, setScanned] = useState<ScanRow[]>([]);
   const [stage, open] = useState<Stage>();
   const [selected, select] = useState<string[]>([]);
   const [file, setFile] = useState<File>();
@@ -70,6 +74,7 @@ export function BulkMenu({ scope, categories, dishes }: Props) {
     : dishes.length;
   function reset(next?: Stage) {
     setFile(undefined);
+    setScanned([]);
     select([]);
     show(undefined);
     finish(undefined);
@@ -108,15 +113,28 @@ export function BulkMenu({ scope, categories, dishes }: Props) {
   }
   function submit(confirm: boolean) {
     return run(async () => {
+      let source = file;
+      if (!confirm && stage === 'Scan menu photos') {
+        const form = new FormData();
+        form.set('rows', JSON.stringify({ dishes: scanned }));
+        const blob = await staff(
+          'menu/ai/workbook',
+          z.instanceof(Blob),
+          'POST',
+          form,
+        );
+        source = new File([blob], 'scan.xlsx', { type: blob.type });
+        setFile(source);
+      }
       if (
-        !file ||
-        !file.name.toLowerCase().endsWith('.xlsx') ||
-        file.size > 2097152 ||
-        !file.size
+        !source ||
+        !source.name.toLowerCase().endsWith('.xlsx') ||
+        source.size > 2097152 ||
+        !source.size
       )
         throw new Error('Select a non-empty .xlsx file up to 2 MB.');
       const form = new FormData();
-      form.set('file', file);
+      form.set('file', source);
       if (!confirm) {
         const data = await staff('menu/excel/preview', preview, 'POST', form);
         show(data);
@@ -153,6 +171,10 @@ export function BulkMenu({ scope, categories, dishes }: Props) {
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border bg-white p-3">
+        <Button disabled={busy} onClick={() => reset('Scan menu photos')}>
+          <ScanLine />
+          Scan menu photos
+        </Button>
         <Button
           disabled={busy}
           variant="outline"
@@ -177,6 +199,20 @@ export function BulkMenu({ scope, categories, dishes }: Props) {
       {!stage && alert}
       {stage && (
         <Panel key={stage} title={stage} close={() => reset()} busy={busy}>
+          {stage === 'Scan menu photos' && (
+            <ScanMenu
+              rows={scanned}
+              setRows={setScanned}
+              busy={busy}
+              run={run}
+              preview={() => submit(false)}
+              existing={dishes.map((d) => ({
+                name: d.name,
+                category:
+                  categories.find((c) => c.id === d.categoryId)?.name ?? '',
+              }))}
+            />
+          )}
           {stage === 'Export Excel' && (
             <>
               <p>
@@ -256,6 +292,14 @@ export function BulkMenu({ scope, categories, dishes }: Props) {
           )}
           {stage === 'Import preview' && result && (
             <>
+              {scanned.length > 0 && (
+                <Button
+                  variant="outline"
+                  onClick={() => open('Scan menu photos')}
+                >
+                  Edit scanned dishes
+                </Button>
+              )}
               {totals}
               {invalid.length > 0 ? (
                 <div className="space-y-2 rounded-xl bg-red-50 p-3 text-red-900">

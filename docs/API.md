@@ -219,3 +219,16 @@ Use one Menu or Sample Menu sheet. Row 1 accepts the ten template headings in an
 | Display order | Optional integer from 0 to 999999. Blank means 0. |
 
 The 15-minute token binds the owner, restaurant, workbook digest and menu revision. Confirmation repeats parsing and validation, locks the restaurant and existing menu records, and writes the full change set in one transaction. Omitted items are retained. The import records MENU_IMPORTED with the unique preview ID, MENU_CATEGORY_IMPORTED for new categories and MENU_ITEM_IMPORTED or MENU_ITEM_UPDATED with each affected dish ID. Replays and stale snapshots return 409. Invalid file or missing approval returns 400, access or token mismatch returns 403, and oversized uploads return 413. Re-export before retrying a stale change.
+
+## AI menu tools
+
+The POST routes under /api/v1 require a restaurant owner JWT.
+
+| Route | Request and response |
+| --- | --- |
+| POST /menu/ai/scan | Multipart photos, 1–3 JPEG/PNG/WebP images, 2,500,000 bytes combined and 24 MP per decoded input. Returns editable dishes. |
+| POST /menu/ai/workbook | Multipart rows containing JSON {"dishes":[{"category":"Drinks","name":"Tea","description":"","price":"25","dietary":"UNKNOWN"}]}. Returns XLSX with fresh codes. Send the same bytes to Excel preview and confirmation. Maximum 500 dishes. |
+| POST /menu/ai/image | JSON {"name":"Tea","description":"Masala chai"}. Returns imageUrl and data URI preview. Attach imageUrl using normal dish create or edit. |
+| GET /menu/photos/:id | Public WebP only when linked to a menu item in the image’s enabled restaurant. |
+
+20 scans and 20 generations per restaurant per rolling hour. Provider attempts including failures are audited. Throttling returns 429, missing key 503 and provider errors 502. No automatic paid retries.

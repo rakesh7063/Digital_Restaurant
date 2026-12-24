@@ -50,7 +50,9 @@ export class ItemInput extends CategoryInput {
   @Optional() @IsString() @MaxLength(500) description?: string;
   @Optional()
   @MaxLength(2048)
-  @Matches(/^(?:https:\/\/[a-z0-9.-]+(?::\d+)?(?:[/?#][^\s]*)?)?$/i)
+  @Matches(
+    /^(?:\/api\/v1\/menu\/photos\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}|https:\/\/[a-z0-9.-]+(?::\d+)?(?:[/?#][^\s]*)?)?$/i,
+  )
   imageUrl?: string;
   @Optional()
   @ApiProperty({ enum: Dietary, required: false })

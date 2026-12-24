@@ -8,6 +8,7 @@ datasource db {
 }
 
 model Restaurant {
+  dishPhotos DishPhoto[]
   googleReviewUrl String? @db.VarChar(512)
   minRatings Int @default(5)
   slug String @unique @default(uuid()) @db.VarChar(63)
@@ -465,4 +466,14 @@ model DishRating {
   dish MenuItem @relation(fields:[restaurantId,menuItemId],references:[restaurantId,id],onDelete:Restrict)
   @@id([restaurantId,billId,menuItemId])
   @@index([restaurantId,menuItemId])
+}
+
+model DishPhoto {
+  id           String     @id @default(uuid()) @db.Uuid
+  restaurantId String     @db.Uuid
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  bytes        Bytes
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+
+  @@index([restaurantId, createdAt])
 }

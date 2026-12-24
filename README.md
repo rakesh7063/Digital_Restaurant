@@ -238,3 +238,13 @@ Keep credentials in server environment variables. Never commit `.env`, paste gen
 - [VPS setup and recovery](docs/VPS_PILOT.md) · [Deployment and pilot activation](docs/DEPLOYMENT.md#pilot-activation)
 - [Security](docs/SECURITY.md) · [Physical device acceptance](docs/DEVICE_ACCEPTANCE.md)
 - [Project progress](PROGRESS.md) · [Roadmap](docs/ROADMAP.md)
+
+## AI menu tools
+
+Owners can open **Menu → Scan menu photos**. Choose up to three clear JPEG, PNG or WebP pages. **Scan & preview** sends resized pages through OpenRouter to OpenAI GPT-4.1 Mini. Check every dish, category, description, price and dietary label against the printed menu. Leave uncertain labels as Unknown. Priced sizes are separate rows.
+
+**Resolve duplicates** keeps existing dishes and the first scanned copy with the same category and dish name, ignoring case and extra whitespace. Check differing prices and rename distinct variants first. Undo is available immediately. Review spelling differences manually. **Preview import** runs the Excel checks. Approve any missing categories and confirm. New dishes receive stable codes and start available. Use Excel for deliberate updates.
+
+Under **Add dish** or **Edit dish**, enter a name and optional description. **Generate dish image** calls OpenAI GPT-5 Image Mini. Check the illustration against the dish served. Restore the original or save to publish.
+
+Set OPENROUTER_API_KEY privately on the API server. Each scan and image generation may cost credits. Avoid private details in photos. See [deployment](docs/DEPLOYMENT.md#ai-menu-tools) and [API](docs/API.md#ai-menu-tools).
