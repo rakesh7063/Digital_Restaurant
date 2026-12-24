@@ -42,9 +42,11 @@ export async function workbook(rows: (string | number)[][]) {
   const sheet = book.addWorksheet('Menu', {
     views: [{ state: 'frozen', ySplit: 1 }],
   });
-  sheet.columns = headers.map((header, i) => ({
+  sheet.columns = (
+    rows.some((row) => row[10]) ? [...headers, 'Size prices'] : headers
+  ).map((header, i) => ({
     header,
-    width: [41, 22, 30, 44, 18, 24, 16, 44, 25, 18][i],
+    width: [41, 22, 30, 44, 18, 24, 16, 44, 25, 18, 46][i],
   }));
   // Plain strings are shared text cells, including values beginning with =, +, - or @.
   sheet.addRows(rows);

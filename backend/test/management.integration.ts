@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { workbook, samples } from '../src/modules/menu/workbook';
 import { readWorkbook } from '../src/modules/menu/read-workbook';
 import { Prisma } from '@prisma/client';
@@ -581,3 +582,198 @@ test('500-row file rejects stale previews and preserves another restaurant with 
     ),
   ).toBe(true);
 }, 30000);
+
+test('owner AI scan uses signed workbook approval and generated photos stay tenant scoped until published', async () => {
+  const oldImages = process.env.ENABLE_DISH_IMAGE_GENERATION;
+  const old = process.env.OPENROUTER_API_KEY;
+  const fetchMock = jest
+    .spyOn(global, 'fetch')
+    .mockRejectedValue(new Error('unexpected provider request'));
+  const png = await sharp({
+    create: { width: 32, height: 32, channels: 3, background: 'orange' },
+  })
+    .png()
+    .toBuffer();
+  const scan = () =>
+    as(owner).post('menu/ai/scan').attach('photos', png, 'menu.png');
+  const input = { name: 'Scan special', description: 'Rice and lentils' };
+  const row = {
+    ...input,
+    price: '122.50',
+    category: 'Scanned plates',
+    dietary: 'UNKNOWN',
+  };
+  const response = (message: object) =>
+    new Response(
+      JSON.stringify({ choices: [{ finish_reason: 'stop', message }] }),
+    );
+  try {
+    delete process.env.OPENROUTER_API_KEY;
+    await scan().expect(503);
+    process.env.OPENROUTER_API_KEY = 'test-only';
+    delete process.env.ENABLE_DISH_IMAGE_GENERATION;
+    await as(owner).post('menu/ai/image').send(input).expect(503);
+    process.env.ENABLE_DISH_IMAGE_GENERATION = '1';
+    await as(manager)
+      .post('menu/ai/scan')
+      .attach('photos', png, 'menu.png')
+      .expect(403);
+    await as(waiter).post('menu/ai/image').send(input).expect(403);
+    await as(owner)
+      .post('menu/ai/scan')
+      .attach('photos', Buffer.from('bad'), 'menu.png')
+      .expect(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+    fetchMock.mockResolvedValueOnce(
+      response({
+        content: JSON.stringify({
+          pages: [{ sourcePage: 1, complete: true, dishes: [row, row] }],
+        }),
+      }),
+    );
+    const { body } = await scan().expect(201);
+    expect(body.dishes).toEqual([
+      { ...row, sourcePage: 1 },
+      { ...row, sourcePage: 1 },
+    ]);
+    expect(
+      JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).max_tokens,
+    ).toBe(8192);
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).model).toBe(
+      'openai/gpt-4.1-mini',
+    );
+    const { body: file } = await as(owner)
+      .post('menu/ai/workbook')
+      .field(
+        'rows',
+        JSON.stringify({
+          dishes: [
+            {
+              ...row,
+              sizes: [
+                { name: 'Half', price: '122.50' },
+                { name: 'Full', price: '200' },
+              ],
+            },
+          ],
+        }),
+      )
+      .buffer(true)
+      .parse((res, done) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk) => chunks.push(chunk));
+        res.on('end', () => done(null, Buffer.concat(chunks)));
+      })
+      .expect(201);
+    const { body: preview } = await previewFile(file).expect(201);
+    expect(preview.rows[0].status).toBe('new');
+    expect(
+      await db.menuItem.count({ where: { restaurantId: a, name: row.name } }),
+    ).toBe(0);
+    await approve(file, preview.token, foreign).expect(403);
+    await approve(file, preview.token).expect(201);
+    await approve(file, preview.token).expect(409);
+    const dish = await db.menuItem.findFirstOrThrow({
+      where: { restaurantId: a, name: row.name },
+    });
+    fetchMock.mockResolvedValueOnce(
+      response({
+        images: [
+          {
+            image_url: {
+              url: 'data:image/png;base64,' + png.toString('base64'),
+            },
+          },
+        ],
+      }),
+    );
+    const { body: photo } = await as(owner)
+      .post('menu/ai/image')
+      .send(input)
+      .expect(201);
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).model).toBe(
+      'openai/gpt-5.4-image-2',
+    );
+    expect(dish.sizes).toEqual([
+      { name: 'Half', price: '0.00' },
+      { name: 'Full', price: '77.50' },
+    ]);
+    expect(photo.preview).toMatch(/^data:image\/webp/);
+    await api().get(photo.imageUrl).expect(404);
+    await as(foreign)
+      .post('menu/items')
+      .send({
+        ...input,
+        price: '25',
+        imageUrl: photo.imageUrl,
+        categoryId: await category(foreign),
+      })
+      .expect(400);
+    await as(owner)
+      .patch('menu/items/' + dish.id)
+      .send({ imageUrl: photo.imageUrl })
+      .expect(200);
+    await api()
+      .get(photo.imageUrl)
+      .expect('Content-Type', /image\/webp/)
+      .expect(200);
+    fetchMock.mockResolvedValueOnce(response({ content: 'not JSON' }));
+    await scan().expect(502);
+    fetchMock.mockResolvedValueOnce(
+      new Response('private detail', { status: 404 }),
+    );
+    const denied = await scan().expect(424);
+    expect(denied.body.message).toContain('allowed models');
+    expect(denied.body.message).not.toContain('private detail');
+    await as(owner)
+      .post('menu/ai/workbook')
+      .field('rows', JSON.stringify({ dishes: [{ ...row, price: '' }] }))
+      .expect(400);
+    fetchMock.mockResolvedValueOnce(
+      response({
+        content: JSON.stringify({
+          pages: [{ sourcePage: 2, complete: true, dishes: [row] }],
+        }),
+      }),
+    );
+    const partial = await scan()
+      .attach('photos', png, 'second.png')
+      .expect(201);
+    expect(partial.body.incompletePages).toEqual([1]);
+    expect(partial.body.dishes[0].sourcePage).toBe(2);
+    fetchMock.mockResolvedValueOnce(
+      response({ content: JSON.stringify({ dishes: [row] }) }),
+    );
+    await scan().expect(502);
+    for (const key of ['AI_GLOBAL_DAILY_CENTS', 'AI_RESTAURANT_DAILY_CENTS']) {
+      const prior = process.env[key];
+      process.env[key] = '0';
+      try {
+        await scan().expect(429);
+      } finally {
+        if (prior === undefined) delete process.env[key];
+        else process.env[key] = prior;
+      }
+    }
+    const oldDate = new Date(Date.now() - 9 * 86400000);
+    await db.dishPhoto.updateMany({
+      where: { restaurantId: a },
+      data: { createdAt: oldDate },
+    });
+    const orphan = await db.dishPhoto.create({
+      data: { restaurantId: a, bytes: new Uint8Array(png), createdAt: oldDate },
+    });
+    await as(manager).post('menu/photos/cleanup').expect(403);
+    await as(foreign).post('menu/photos/cleanup').expect(201);
+    expect(await db.dishPhoto.count({ where: { id: orphan.id } })).toBe(1);
+    await as(owner).post('menu/photos/cleanup').expect(201, { removed: 1 });
+    await api().get(photo.imageUrl).expect(200);
+  } finally {
+    fetchMock.mockRestore();
+    if (oldImages === undefined)
+      delete process.env.ENABLE_DISH_IMAGE_GENERATION;
+    else process.env.ENABLE_DISH_IMAGE_GENERATION = oldImages;
+    if (old === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = old;
+  }
+});

@@ -1,3 +1,5 @@
+import { sizeOptions } from './scan-sizes';
+import { isPhoto } from './photos';
 import { Dietary, MenuItem, MenuCategory, Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 
@@ -73,6 +75,7 @@ export function plan(
     if (!/^(yes|no)$/i.test(avail)) errors.push('Available must be YES or NO.');
     if (
       image &&
+      !isPhoto(image) &&
       (image.length > 2048 ||
         !/^https:\/\/[a-z0-9.-]+(?::\d+)?(?:[/?#][^\s]*)?$/i.test(image) ||
         !URL.canParse(image))
@@ -83,7 +86,11 @@ export function plan(
     if (order && !/^\d{1,6}$/.test(order))
       errors.push('Display order must be a whole number from 0 to 999999.');
     const existing = codes.get(itemCode);
+    const sizes = sizeOptions(price, values[10]);
+    if (!sizes || (existing && sizes.length))
+      errors.push('Check size prices. Set sizes only on new dishes.');
     const data = {
+      ...(sizes?.length && !existing ? { sizes } : {}),
       itemCode,
       name,
       description,

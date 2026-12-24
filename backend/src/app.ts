@@ -98,7 +98,7 @@ export async function createApp(env: Environment) {
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader(
         'Content-Security-Policy',
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' " +
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' " +
           new URL(env.APP_BASE_URL).origin.replace(/^http/, 'ws') +
           "; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
       );

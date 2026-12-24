@@ -1,3 +1,5 @@
+import { MenuAI } from './ai';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { BulkMenu } from './bulk';
 import {
   Controller,
@@ -87,8 +89,11 @@ class MenuController {
   }
 }
 @Module({
-  imports: [DatabaseModule],
-  controllers: [MenuController, BulkMenu],
+  imports: [
+    DatabaseModule,
+    ThrottlerModule.forRoot([{ ttl: 60000, limit: 12 }]),
+  ],
+  controllers: [MenuController, BulkMenu, MenuAI],
   providers: [MenuService, MenuRepository],
   exports: [MenuService],
 })

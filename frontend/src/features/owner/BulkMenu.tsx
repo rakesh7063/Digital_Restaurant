@@ -1,3 +1,5 @@
+import { ScanMenu, type ScanRow } from './MenuAI';
+import { ScanLine } from 'lucide-react';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Download, FileSpreadsheet, Upload } from 'lucide-react';
@@ -35,6 +37,7 @@ const summary = z.object({
   categories: z.number(),
 });
 type Stage =
+  | 'Scan menu photos'
   | 'Import Excel'
   | 'Export Excel'
   | 'Import preview'
@@ -43,7 +46,7 @@ type Stage =
 type Props = {
   scope: string[];
   categories: { id: string; name: string }[];
-  dishes: { categoryId: string }[];
+  dishes: { categoryId: string; name: string }[];
 };
 function save(blob: Blob, name: string) {
   const a = document.createElement('a');
@@ -56,6 +59,7 @@ function save(blob: Blob, name: string) {
 }
 export function BulkMenu({ scope, categories, dishes }: Props) {
   const client = useQueryClient();
+  const [scanned, setScanned] = useState<ScanRow[]>([]);
   const [stage, open] = useState<Stage>();
   const [selected, select] = useState<string[]>([]);
   const [file, setFile] = useState<File>();
@@ -70,6 +74,7 @@ export function BulkMenu({ scope, categories, dishes }: Props) {
     : dishes.length;
   function reset(next?: Stage) {
     setFile(undefined);
+    setScanned([]);
     select([]);
     show(undefined);
     finish(undefined);
@@ -108,15 +113,28 @@ export function BulkMenu({ scope, categories, dishes }: Props) {
   }
   function submit(confirm: boolean) {
     return run(async () => {
+      let source = file;
+      if (!confirm && stage === 'Scan menu photos') {
+        const form = new FormData();
+        form.set('rows', JSON.stringify({ dishes: scanned }));
+        const blob = await staff(
+          'menu/ai/workbook',
+          z.instanceof(Blob),
+          'POST',
+          form,
+        );
+        source = new File([blob], 'scan.xlsx', { type: blob.type });
+        setFile(source);
+      }
       if (
-        !file ||
-        !file.name.toLowerCase().endsWith('.xlsx') ||
-        file.size > 2097152 ||
-        !file.size
+        !source ||
+        !source.name.toLowerCase().endsWith('.xlsx') ||
+        source.size > 2097152 ||
+        !source.size
       )
         throw new Error('Select a non-empty .xlsx file up to 2 MB.');
       const form = new FormData();
-      form.set('file', file);
+      form.set('file', source);
       if (!confirm) {
         const data = await staff('menu/excel/preview', preview, 'POST', form);
         show(data);
@@ -140,7 +158,12 @@ export function BulkMenu({ scope, categories, dishes }: Props) {
   );
   const rows = result?.rows ?? [];
   const invalid = rows.filter((r) => r.errors.length);
-  const totals = (
+  const totals = scanned.length ? (
+    <p className="font-semibold">
+      {rows.length} {rows.length === 1 ? 'dish' : 'dishes'}
+      {invalid.length > 0 ? ' · ' + invalid.length + ' to correct' : ''}
+    </p>
+  ) : (
     <div className="grid grid-cols-2 gap-2">
       {(['new', 'update', 'unchanged', 'invalid'] as const).map((status) => (
         <div key={status} className="rounded-xl bg-slate-50 p-3 capitalize">
@@ -153,6 +176,10 @@ export function BulkMenu({ scope, categories, dishes }: Props) {
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border bg-white p-3">
+        <Button disabled={busy} onClick={() => reset('Scan menu photos')}>
+          <ScanLine />
+          Scan menu photos
+        </Button>
         <Button
           disabled={busy}
           variant="outline"
@@ -177,6 +204,20 @@ export function BulkMenu({ scope, categories, dishes }: Props) {
       {!stage && alert}
       {stage && (
         <Panel key={stage} title={stage} close={() => reset()} busy={busy}>
+          {stage === 'Scan menu photos' && (
+            <ScanMenu
+              rows={scanned}
+              setRows={setScanned}
+              busy={busy}
+              run={run}
+              preview={() => submit(false)}
+              existing={dishes.map((d) => ({
+                name: d.name,
+                category:
+                  categories.find((c) => c.id === d.categoryId)?.name ?? '',
+              }))}
+            />
+          )}
           {stage === 'Export Excel' && (
             <>
               <p>
@@ -256,12 +297,21 @@ export function BulkMenu({ scope, categories, dishes }: Props) {
           )}
           {stage === 'Import preview' && result && (
             <>
+              {scanned.length > 0 && (
+                <Button
+                  variant="outline"
+                  onClick={() => open('Scan menu photos')}
+                >
+                  Edit scanned dishes
+                </Button>
+              )}
               {totals}
               {invalid.length > 0 ? (
                 <div className="space-y-2 rounded-xl bg-red-50 p-3 text-red-900">
                   <p role="alert">
-                    Correct the listed rows and upload again. Nothing has been
-                    saved.
+                    {scanned.length
+                      ? 'Edit the highlighted dishes.'
+                      : 'Correct the listed rows and upload again.'}
                   </p>
                   <Button
                     variant="outline"
@@ -295,18 +345,20 @@ export function BulkMenu({ scope, categories, dishes }: Props) {
                 </div>
               ) : !result.token ? (
                 <p>All dishes are unchanged.</p>
-              ) : (
-                <p>Review each row before saving. Expand a dish for details.</p>
-              )}
+              ) : null}
               <div className="max-h-[38dvh] divide-y overflow-y-auto rounded-xl border px-3">
                 {(onlyErrors ? invalid : rows).map((r) => (
                   <details key={r.line} className="break-words py-3">
                     <summary className="cursor-pointer">
-                      <b>
-                        Row {r.line} · {r.status}
-                      </b>{' '}
-                      · {r.itemCode}
-                      <br />
+                      {!scanned.length && (
+                        <>
+                          <b>
+                            Row {r.line} · {r.status}
+                          </b>{' '}
+                          · {r.itemCode}
+                          <br />
+                        </>
+                      )}
                       {r.name} · {r.category}{' '}
                       {r.status !== 'invalid' && inr(r.price)}
                       {r.errors.map((e) => (
@@ -317,20 +369,34 @@ export function BulkMenu({ scope, categories, dishes }: Props) {
                     </summary>
                     <p>{r.description}</p>
                     <p>
-                      {r.dietary} · {r.available ? 'Available' : 'Unavailable'}
+                      {r.dietary === 'UNKNOWN'
+                        ? 'Diet not specified'
+                        : r.dietary === 'VEGETARIAN'
+                          ? 'Vegetarian'
+                          : 'Non-vegetarian'}{' '}
+                      · {r.available ? 'Available' : 'Unavailable'}
                     </p>
-                    <p>
-                      Preparation (min) {r.preparationMinutes ?? '—'} · Display
-                      order {r.displayOrder}
-                    </p>
-                    <p>{r.imageUrl}</p>
+                    {!scanned.length && (
+                      <>
+                        <p>
+                          Preparation (min) {r.preparationMinutes ?? '—'} ·
+                          Display order {r.displayOrder}
+                        </p>
+                        <p>{r.imageUrl}</p>
+                      </>
+                    )}
                   </details>
                 ))}
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button variant="outline" onClick={() => reset('Import Excel')}>
-                  Change file
-                </Button>
+                {!scanned.length && (
+                  <Button
+                    variant="outline"
+                    onClick={() => reset('Import Excel')}
+                  >
+                    Change file
+                  </Button>
+                )}
                 {result.token && (
                   <Button onClick={() => open('Confirm import')}>
                     Review changes
@@ -343,9 +409,9 @@ export function BulkMenu({ scope, categories, dishes }: Props) {
             <>
               {totals}
               <p>
-                Apply these changes to your menu? Blank optional cells clear
-                saved values. Other dishes, sizes, extras and order history stay
-                intact.
+                {scanned.length
+                  ? 'Imported dishes will be available to order.'
+                  : 'Apply these changes to your menu? Blank optional cells clear saved values. Other dishes, sizes, extras and order history stay intact.'}
               </p>
               {!!result.missing.length && (
                 <label className="block break-words rounded-xl bg-amber-50 p-3">
@@ -384,14 +450,23 @@ export function BulkMenu({ scope, categories, dishes }: Props) {
                 role="status"
                 className="rounded-xl bg-teal-50 p-4 text-teal-900"
               >
-                {done.created} dishes created · {done.updated} updated ·{' '}
-                {done.unchanged} unchanged · {done.categories} categories
-                created
+                {scanned.length ? (
+                  done.created +
+                  (done.created === 1 ? ' dish added' : ' dishes added')
+                ) : (
+                  <>
+                    {done.created} dishes created · {done.updated} updated ·{' '}
+                    {done.unchanged} unchanged · {done.categories} categories
+                    created
+                  </>
+                )}
               </p>
               <Button onClick={() => reset()}>Done</Button>
             </>
           )}
-          {busy && <p role="status">Working…</p>}
+          {busy && stage !== 'Scan menu photos' && (
+            <p role="status">Working…</p>
+          )}
           {alert}
         </Panel>
       )}

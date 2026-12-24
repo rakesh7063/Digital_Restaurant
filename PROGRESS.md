@@ -355,3 +355,63 @@ PASSED. Accepted Sample Menu, reordered headers, INR and preparation aliases. Ig
 - **PASSED locally** Node 24 npm ci, Prisma generate, migrate and status (19 migrations), builds, lint and TypeScript checks. Backend 19 unit and 68 integration tests, frontend 81 tests, backend browser and Playwright with test mail and isolated Docker HTTPS with SMTP disabled. Covered table QR and sessions, guest ordering, waiter, kitchen, billing, feedback, tenant isolation, Excel import/export, owner and platform. WebSocket and log checks passed. Vite emitted bundle warnings and transient development proxy disconnects.
 - **BLOCKED** New hosted CI and production rollout have no approval. Prior render-demo f2a17f0 passed GitHub Actions run 51037359862. No push, production migration, hosted data access or dashboard change.
 - **MANUAL VERIFICATION REQUIRED** Follow docs/DATABASE_SECURITY.md and docs/supabase-audit.sql. Review hosted ACLs, incident evidence, owners, backups and third-party consumers, disable Data API, obtain approval and recheck Security Advisor after migration. Separate runtime credentials are designed only. The current trusted Prisma owner bypasses RLS and depends on Nest tenant checks.
+
+## 2026-12-24 — AI menu onboarding
+
+Created ai-enhanchment at render-demo 4ca9082. Added owner-only OpenRouter photo transcription, editable review and one-click duplicate removal with undo. Existing Excel validation and signed confirmation handle writes. Dish generation provides a private preview and restaurant-scoped WebP storage with publication through normal Save. Migration 20261224120000_dish_photos enables RLS and revokes public Data API grants.
+
+PASSED locally with Node 24 and disposable PostgreSQL 17 — 20 migrations and repeat deploy, backend build and lint, 19 unit tests, 69 integration tests, backend service browser suite, frontend lint, typecheck, 83 unit tests, production build and Playwright including owner scan, duplicate handling, import and image preview. Paid OpenRouter responses were simulated. Database writes, cross-tenant denial, upload validation and linked image delivery were exercised locally.
+
+MANUAL VERIFICATION REQUIRED — configure a privately held capped OPENROUTER_API_KEY and check live results with a sample photo and dish. No live provider results, hosted migrations, CI or deployment verified. Discarded previews remain stored, so monitor database usage.
+
+## 2026-12-24 — Live OpenRouter check
+
+Key authenticated against the filtered catalog. BLOCKED — the provider excluded both GPT-4.1 Mini OCR endpoints because verified Zero Data Retention was required. The previous image model was retired. Switched to openai/gpt-5.4-image-2 and verified the provider excluded its sole endpoint under the same account policy. No live OCR or generated image was produced. Privacy settings unchanged. Synthetic input only, disposable PostgreSQL. PASSED — backend build, 13 management integration tests including sanitized HTTP 424 handling and frontend typecheck.
+
+## Live OCR retest after OpenRouter settings change
+
+PASSED — capped output at 8192 tokens after the provider rejected the default maximum with HTTP 402. Live GPT-4.1 Mini transcribed three synthetic dishes with correct prices and dietary classifications. Signed preview and confirmation imported all three on disposable PostgreSQL. Provider reported $0.0005108. Backend build and 13 menu management integration tests passed. BLOCKED — the image endpoint still returned an account ZDR exclusion and the authenticated catalog had no OpenAI image-output model. No live photo was generated. No hosted restaurant data changed.
+
+## Live image access retest
+
+The authenticated OpenRouter catalog now includes openai/gpt-5.4-image-2. BLOCKED — one synthetic Masala Dosa request returned HTTP 402 requiring at least USD 1.00 in available balance for image output. The app returned 424. No image was produced or published. Guest photo verification remains pending.
+
+## 2026-12-24 — Free menu scanning
+
+Free browser OCR is the default. The frontend serves Tesseract.js, WebAssembly and English, Hindi and Bengali language packs from the same origin on demand. Photos remain local in free mode. Owners can compare photos, correct text, add missed dishes and resolve duplicates before submitting rows to the existing workbook preview. Paid OpenRouter OCR requires explicit selection and has no automatic fallback. Image generation is hidden and the API defaults to disabled. Saved image URLs remain supported.
+
+PASSED locally — backend build and lint, 19 backend unit tests, 69 integration tests against disposable PostgreSQL, backend browser workflow, frontend lint/typecheck and 85 tests. Playwright passed including real local OCR, duplicate handling, workbook preview and zero paid scan requests from the free flow. The optional paid scan was simulated. After that browser build, the parser was adjusted for Bengali prices joined to names and the new regression passed. Production-policy browser checks read synthetic English, Hindi and Bengali samples after fixing language asset loading. Loading English first corrected a missed leading price digit in a mixed-language test.
+
+MANUAL VERIFICATION REQUIRED — test actual printed menus and owner devices. Review every price and dietary label. Multi-column or blurry photos may need cropping or manual edits. No hosted deployment or live AI calls for this change.
+
+## Owner menu photo import — streamlined interface
+
+Removed provider, pricing and technical setup text from the owner scanner. Owners select a language and up to three photos, review the dishes, resolve duplicates and confirm. Scanned previews hide generated codes and Excel instructions. Photos stay local. The optional provider endpoint remains separate from this UI.
+
+PASSED — frontend production build, type checking, lint, 85 frontend tests and full Playwright suite with real browser photo recognition through confirmed import on disposable PostgreSQL. No provider upload occurred. Verified 360px layout in browser emulation. Hosted deployment and physical device checks were not performed.
+
+## Automatic menu scan fallback
+
+Browser recognition runs first. Only pages without a dish and positive price, including failures to initialize or recognize, are resized and sent together to the existing owner-only OpenRouter endpoint. Successful local rows are retained, and owners see which pages need manual review if online recognition fails. One scan action, no provider selector or automatic paid retry. Partial recognition can still miss dishes or misread prices.
+
+PASSED locally — frontend production build including typecheck, lint, 90 unit tests and Playwright against isolated PostgreSQL. Browser OCR and import were real. The online response was simulated and the multipart request contained only the unreadable page. No new live provider charge, hosted deployment or physical device test.
+
+## 2026-12-24 — Menu photos and direct table ordering
+- PASSED locally. Edge flagged both supplied posters for fallback. Separate live OpenRouter scans returned 31 dishes and 15 placeholder lines. Confirm prices in INR and replace placeholder names before import. No sample menu was saved.
+- PASSED on Node 24. Both builds and lints, backend 19 unit and 69 integration tests on isolated PostgreSQL, frontend 91 tests and Playwright including QR to payment and reporting.
+- PASSED locally. An experimental Docker API returned 410 on session start and lacked menu scanning. Archived the local database, replaced only the API with this branch and verified the additive dish photo migration, matching LAN bundle, readiness and route guards. Rebuild the API when switching branches.
+- MANUAL VERIFICATION REQUIRED. Rescan the table QR on the physical phone. Hosted services unchanged.
+
+- OpenRouter 424 diagnostic: Docker key matched local configuration. Provider probes from Docker returned HTTP 200 for a blank test and both original menus together. Combined output counted 47 instead of 46 rows. Verify separately. Original upstream 403/404 detail unavailable.
+
+- Menu photo picker and review — PASSED locally. Separate selections append up to three pages. Added page preview, removal, duplicate checks, review filters and stale preview protection. Frontend 92 tests, lint and build passed. Edge 360px selection, enlargement and removal passed without horizontal overflow. Physical device testing pending.
+
+## PR #3 — Scanner QA, 24 December 2026
+
+- PASSED locally — Unpriced or ambiguous text stays editable. Recognized descriptions attach to the previous dish. Bengali and Devanagari digits, rupees, grouped prices, labeled sizes, incomplete pairs and repeated lines have regression coverage. Size prices travel through validated workbook column K and become Decimal surcharges only for new dishes.
+- PASSED locally — Provider responses require numeric source pages. Reordered or incomplete fallback preserves unmatched local rows. Warnings require owner acknowledgement before workbook preview. External processing is disclosed. Tests use simulated provider replies, including missing identifiers.
+- PASSED locally — Rolling 24-hour global and tenant reservations share a PostgreSQL transaction lock and existing audit records. Default budgets are 2000 and 200 US cents respectively. Attempt reservations are 10 cents per scan batch or 100 per optional generation. These do not reconcile invoices. Keep a provider-side spending cap.
+- PASSED locally — Cleanup checks restaurant scope, age and references, uses locked batches of 50 and rechecks before deletion. Item writes and photo validation share transactions. No historical migrations or grants changed.
+- PASSED locally — Node 24 npm ci, Prisma generation, migrations, RLS fixture, non-superuser upgrade and denial probes on isolated PostgreSQL 17. Backend build, lint, 19 unit and 69 integration tests across nine suites including all public tables and grants. Backend service browser completed through table turnover.
+- PASSED locally — Frontend build, typecheck, 100 tests across 14 files and lint. Two redundant regex escapes were corrected after lint failed, then lint, tests and types reran successfully. Playwright passed QR, cart, kitchen, waiter, cashier, owner, Excel, platform and role checks with test SMTP. Separate Docker build and HTTPS rehearsal passed with SMTP disabled, including route precedence, headers, assets, WebSocket 101 and log privacy. Used isolated project tadkapr3https with fresh certificates. Local evidence in ignored .local/pr3-*.log, qa3-*.log and final3-*.log.
+- MANUAL VERIFICATION REQUIRED — Review ambiguous OCR and compare all pages against originals. Unknown headings can appear as incomplete rows. No OCR can detect every omission. New provider response format and pricing filters were exercised with mocks, not a paid live request. No hosted database changes, production deployment or remote CI run.

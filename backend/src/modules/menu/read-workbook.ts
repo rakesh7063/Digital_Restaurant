@@ -143,9 +143,9 @@ export async function readWorkbook(data: Buffer) {
           rows.set(row, []);
         }
         if (name === 'c') {
-          const ref = /^([A-J])([1-9]\d*)$/.exec(a.r.value);
+          const ref = /^([A-K])([1-9]\d*)$/.exec(a.r.value);
           if (!ref || Number(ref[2]) !== row || cell)
-            fail('Keep cells in columns A–J.');
+            fail('Keep cells in columns A–K.');
           const column = ref[1].charCodeAt(0) - 65;
           if (rows.get(row)?.some((c) => c.column === column)) fail();
           cell = { column, type: a.t?.value ?? 'n', value: '' };
@@ -206,9 +206,13 @@ export async function readWorkbook(data: Buffer) {
       fail(
         'Row 1 must include each heading once. Missing: ' + missing.join(', '),
       );
+    if (heading.length > headers.length && heading[10] !== 'size prices')
+      fail('Unknown column K.');
+    if (heading[10] === 'size prices') order.push(10);
     for (const [line, cells] of menu) {
       if (line === 1) continue;
       const row = decode(line, cells);
+      if (row[10] && order.length === 10) fail('Missing size prices header.');
       if (row.some((v) => v.trim()))
         result.push({ line, values: order.map((i) => row[i]) });
     }

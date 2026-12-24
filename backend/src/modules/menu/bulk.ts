@@ -1,3 +1,4 @@
+import { checkPhotos } from './photos';
 import type {} from 'multer';
 import {
   BadRequestException,
@@ -219,6 +220,11 @@ export class BulkMenu {
           tx,
           restaurantId,
           rows,
+        );
+        await checkPhotos(
+          tx,
+          restaurantId,
+          changes.map((c) => c.data.imageUrl),
         );
         if (
           revision !== proof.revision ||

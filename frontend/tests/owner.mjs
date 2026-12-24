@@ -203,6 +203,98 @@ export async function verifyOwner(browser, base, credentials, errors) {
   await expect(dialog).toContainText('Mint Lime Soda');
   await expect(dialog).not.toContainText('Ghee Roast Dosa');
   await btn('Cancel').click();
+  // Exercise actual browser OCR. No API key or provider call is needed.
+  const localPage = await p.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 900;
+    canvas.height = 350;
+    const c = canvas.getContext('2d');
+    c.fillStyle = 'white';
+    c.fillRect(0, 0, 900, 350);
+    c.fillStyle = 'black';
+    c.font = '42px Arial';
+    [
+      'Specials',
+      'Masala Dosa 125',
+      'Filter Coffee 45',
+      'Filter Coffee 45',
+    ].forEach((line, i) => c.fillText(line, 40, 65 + i * 75));
+    return canvas.toDataURL().split(',')[1];
+  });
+  let uploads = 0;
+  const block = (route) => {
+    uploads++;
+    return route.abort();
+  };
+  await p.route('**/api/v1/menu/ai/scan', block);
+  await btn('Scan menu photos').click();
+  await expect(dialog).not.toContainText(
+    /OpenRouter|API key|credits|free menu|paid scanning/i,
+  );
+  await field('Menu photos').setInputFiles({
+    name: 'menu.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(localPage, 'base64'),
+  });
+  await btn('Scan & preview').click();
+  await expect(dialog.locator('input[value="125"]')).toBeVisible({
+    timeout: 30000,
+  });
+  await btn('Resolve duplicates (1)').click();
+  await btn('Preview import').click();
+  await expect(dialog).toContainText('Filter Coffee');
+  expect(uploads).toBe(0);
+  await expect(dialog).not.toContainText('AI-');
+  await p.unroute('**/api/v1/menu/ai/scan', block);
+  await btn('Review changes').click();
+  await btn('Confirm import').click();
+  await btn('Done').click();
+  await btn('Scan menu photos').click();
+  const requests = [];
+  await p.route('**/api/v1/menu/ai/scan', (route) => {
+    requests.push(route.request().postDataBuffer().toString('latin1'));
+    return route.fulfill({
+      json: {
+        incompletePages: [],
+        dishes: [
+          {
+            sourcePage: 1,
+            category: 'Drinks',
+            name: 'Fallback tea',
+            price: '50',
+            description: '',
+            dietary: 'UNKNOWN',
+          },
+        ],
+      },
+    });
+  });
+  await field('Menu photos').setInputFiles([
+    {
+      name: 'readable.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(localPage, 'base64'),
+    },
+    {
+      name: 'blank.png',
+      mimeType: 'image/png',
+      buffer: PNG.sync.write(new PNG({ width: 200, height: 150, fill: true })),
+    },
+  ]);
+  await btn('Scan & preview').click();
+  await expect(dialog.locator('input[value="Fallback tea"]')).toBeVisible({
+    timeout: 30000,
+  });
+  await expect(dialog.locator('input[value="125"]')).toBeVisible();
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).toContain('page-2.jpg');
+  expect(requests[0]).not.toContain('page-1.jpg');
+  await btn('Cancel').click();
+  await field('Find dishes').fill('Filter Coffee');
+  await btn('Specials').click();
+  await btn('Edit Filter Coffee').click();
+  await expect(btn('Generate dish image')).toHaveCount(0);
+  await btn('Cancel').click();
   await link('Tables & QR');
   await btn('Add table').click();
   await field('Table name').fill('Roof');

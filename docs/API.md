@@ -219,3 +219,19 @@ Use one Menu or Sample Menu sheet. Row 1 accepts the ten template headings in an
 | Display order | Optional integer from 0 to 999999. Blank means 0. |
 
 The 15-minute token binds the owner, restaurant, workbook digest and menu revision. Confirmation repeats parsing and validation, locks the restaurant and existing menu records, and writes the full change set in one transaction. Omitted items are retained. The import records MENU_IMPORTED with the unique preview ID, MENU_CATEGORY_IMPORTED for new categories and MENU_ITEM_IMPORTED or MENU_ITEM_UPDATED with each affected dish ID. Replays and stale snapshots return 409. Invalid file or missing approval returns 400, access or token mismatch returns 403, and oversized uploads return 413. Re-export before retrying a stale change.
+
+## AI menu tools
+
+The POST routes under /api/v1 require a restaurant owner JWT. The owner scanner tries browser OCR on each page. Low-confidence, incomplete or failed pages are resized and submitted together to /menu/ai/scan. Successful local pages are excluded. The combined results go through the usual preview and confirmation.
+
+| Route | Request and response |
+| --- | --- |
+| POST /menu/ai/scan | Multipart photos, 1–3 JPEG/PNG/WebP images, 2,500,000 bytes combined and 24 MP per decoded input. Returns dishes tagged with one-based sourcePage in upload order and incompletePages. The browser maps these numbers back to original selections and keeps unmatched local rows. |
+| POST /menu/ai/workbook | Multipart rows containing JSON {"dishes":[{"category":"Drinks","name":"Tea","description":"","price":"25","dietary":"UNKNOWN"}]}. Returns XLSX with fresh codes. Send the same bytes to Excel preview and confirmation. Maximum 500 dishes. Optional sizes contain 2–5 unique name and absolute price pairs. The first price must equal the base and be lowest. Invalid prices are rejected before generating a file. |
+| POST /menu/photos/cleanup | Owner only. Removes at most 50 unused generated photos older than seven days for this restaurant. Returns removed count. |
+| POST /menu/ai/image | Disabled by default (503). Previously accepted JSON {"name":"Tea","description":"Masala chai"}. Returns imageUrl and data URI preview. Attach imageUrl using normal dish create or edit. |
+| GET /menu/photos/:id | Public WebP only when linked to a menu item in the image’s enabled restaurant. |
+
+20 scans and 20 generations per restaurant per rolling hour. Provider attempts including failures are audited. Throttling returns 429, missing key 503, provider access or credit restrictions 424 and other provider errors 502. No automatic paid retries.
+
+The scan provider must return pages with sourcePage, complete and dishes. Unidentified responses fail closed. Repeated, absent or partial pages require review. If no page is usable the API returns 502 and local results remain editable. HTTP 429 also applies to either rolling spending budget. See README for reservation amounts.
