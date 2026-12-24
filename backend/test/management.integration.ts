@@ -584,6 +584,7 @@ test('500-row file rejects stale previews and preserves another restaurant with 
 }, 30000);
 
 test('owner AI scan uses signed workbook approval and generated photos stay tenant scoped until published', async () => {
+  const oldImages = process.env.ENABLE_DISH_IMAGE_GENERATION;
   const old = process.env.OPENROUTER_API_KEY;
   const fetchMock = jest
     .spyOn(global, 'fetch')
@@ -610,6 +611,9 @@ test('owner AI scan uses signed workbook approval and generated photos stay tena
     delete process.env.OPENROUTER_API_KEY;
     await scan().expect(503);
     process.env.OPENROUTER_API_KEY = 'test-only';
+    delete process.env.ENABLE_DISH_IMAGE_GENERATION;
+    await as(owner).post('menu/ai/image').send(input).expect(503);
+    process.env.ENABLE_DISH_IMAGE_GENERATION = '1';
     await as(manager)
       .post('menu/ai/scan')
       .attach('photos', png, 'menu.png')
@@ -699,6 +703,9 @@ test('owner AI scan uses signed workbook approval and generated photos stay tena
     expect(denied.body.message).not.toContain('private detail');
   } finally {
     fetchMock.mockRestore();
+    if (oldImages === undefined)
+      delete process.env.ENABLE_DISH_IMAGE_GENERATION;
+    else process.env.ENABLE_DISH_IMAGE_GENERATION = oldImages;
     if (old === undefined) delete process.env.OPENROUTER_API_KEY;
     else process.env.OPENROUTER_API_KEY = old;
   }

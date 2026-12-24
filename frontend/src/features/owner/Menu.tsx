@@ -230,7 +230,7 @@ export function Menu({ scope, owner }: Props) {
                   maxLength={500}
                   defaultValue={dish?.description ?? ''}
                 />
-                <DishImage initial={dish?.imageUrl} owner={owner} />
+                <DishImage initial={dish?.imageUrl} />
                 <Options dishName={dishName} dish={dish} />
                 <label className="flex min-h-11 items-center gap-3">
                   <input

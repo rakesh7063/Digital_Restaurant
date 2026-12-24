@@ -371,3 +371,15 @@ Key authenticated against the filtered catalog. BLOCKED — the provider exclude
 ## Live OCR retest after OpenRouter settings change
 
 PASSED — capped output at 8192 tokens after the provider rejected the default maximum with HTTP 402. Live GPT-4.1 Mini transcribed three synthetic dishes with correct prices and dietary classifications. Signed preview and confirmation imported all three on disposable PostgreSQL. Provider reported $0.0005108. Backend build and 13 menu management integration tests passed. BLOCKED — the image endpoint still returned an account ZDR exclusion and the authenticated catalog had no OpenAI image-output model. No live photo was generated. No hosted restaurant data changed.
+
+## Live image access retest
+
+The authenticated OpenRouter catalog now includes openai/gpt-5.4-image-2. BLOCKED — one synthetic Masala Dosa request returned HTTP 402 requiring at least USD 1.00 in available balance for image output. The app returned 424. No image was produced or published. Guest photo verification remains pending.
+
+## 2026-12-24 — Free menu scanning
+
+Free browser OCR is the default. The frontend serves Tesseract.js, WebAssembly and English, Hindi and Bengali language packs from the same origin on demand. Photos remain local in free mode. Owners can compare photos, correct text, add missed dishes and resolve duplicates before submitting rows to the existing workbook preview. Paid OpenRouter OCR requires explicit selection and has no automatic fallback. Image generation is hidden and the API defaults to disabled. Saved image URLs remain supported.
+
+PASSED locally — backend build and lint, 19 backend unit tests, 69 integration tests against disposable PostgreSQL, backend browser workflow, frontend lint/typecheck and 85 tests. Playwright passed including real local OCR, duplicate handling, workbook preview and zero paid scan requests from the free flow. The optional paid scan was simulated. After that browser build, the parser was adjusted for Bengali prices joined to names and the new regression passed. Production-policy browser checks read synthetic English, Hindi and Bengali samples after fixing language asset loading. Loading English first corrected a missed leading price digit in a mixed-language test.
+
+MANUAL VERIFICATION REQUIRED — test actual printed menus and owner devices. Review every price and dietary label. Multi-column or blurry photos may need cropping or manual edits. No hosted deployment or live AI calls for this change.

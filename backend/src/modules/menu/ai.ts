@@ -237,6 +237,8 @@ export class MenuAI {
     @CurrentUser() actor: Principal,
     @Body() dish: Generate,
   ) {
+    if (process.env.ENABLE_DISH_IMAGE_GENERATION !== '1')
+      throw new ServiceUnavailableException();
     if (!dish.name.trim()) throw new BadRequestException('Enter a dish name.');
     const message = await this.call(restaurantId, actor.id, true, [
       {

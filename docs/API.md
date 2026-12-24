@@ -222,13 +222,13 @@ The 15-minute token binds the owner, restaurant, workbook digest and menu revisi
 
 ## AI menu tools
 
-The POST routes under /api/v1 require a restaurant owner JWT.
+The POST routes under /api/v1 require a restaurant owner JWT. The default scanner uses browser OCR and calls only the workbook and Excel endpoints with reviewed rows. Photo upload requires explicit paid scanning selection.
 
 | Route | Request and response |
 | --- | --- |
 | POST /menu/ai/scan | Multipart photos, 1–3 JPEG/PNG/WebP images, 2,500,000 bytes combined and 24 MP per decoded input. Returns editable dishes. |
 | POST /menu/ai/workbook | Multipart rows containing JSON {"dishes":[{"category":"Drinks","name":"Tea","description":"","price":"25","dietary":"UNKNOWN"}]}. Returns XLSX with fresh codes. Send the same bytes to Excel preview and confirmation. Maximum 500 dishes. |
-| POST /menu/ai/image | JSON {"name":"Tea","description":"Masala chai"}. Returns imageUrl and data URI preview. Attach imageUrl using normal dish create or edit. |
+| POST /menu/ai/image | Disabled by default (503). Previously accepted JSON {"name":"Tea","description":"Masala chai"}. Returns imageUrl and data URI preview. Attach imageUrl using normal dish create or edit. |
 | GET /menu/photos/:id | Public WebP only when linked to a menu item in the image’s enabled restaurant. |
 
 20 scans and 20 generations per restaurant per rolling hour. Provider attempts including failures are audited. Throttling returns 429, missing key 503, provider access or credit restrictions 424 and other provider errors 502. No automatic paid retries.

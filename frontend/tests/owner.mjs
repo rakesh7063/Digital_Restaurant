@@ -203,6 +203,47 @@ export async function verifyOwner(browser, base, credentials, errors) {
   await expect(dialog).toContainText('Mint Lime Soda');
   await expect(dialog).not.toContainText('Ghee Roast Dosa');
   await btn('Cancel').click();
+  // Exercise actual browser OCR. No API key or provider call is needed.
+  const localPage = await p.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 900;
+    canvas.height = 350;
+    const c = canvas.getContext('2d');
+    c.fillStyle = 'white';
+    c.fillRect(0, 0, 900, 350);
+    c.fillStyle = 'black';
+    c.font = '42px Arial';
+    [
+      'Specials',
+      'Masala Dosa 125',
+      'Filter Coffee 45',
+      'Filter Coffee 45',
+    ].forEach((line, i) => c.fillText(line, 40, 65 + i * 75));
+    return canvas.toDataURL().split(',')[1];
+  });
+  let uploads = 0;
+  const block = (route) => {
+    uploads++;
+    return route.abort();
+  };
+  await p.route('**/api/v1/menu/ai/scan', block);
+  await btn('Scan menu photos').click();
+  await expect(field('Use paid OpenRouter scanning')).not.toBeChecked();
+  await field('Menu photos').setInputFiles({
+    name: 'menu.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(localPage, 'base64'),
+  });
+  await btn('Scan & preview').click();
+  await expect(dialog.locator('input[value="125"]')).toBeVisible({
+    timeout: 30000,
+  });
+  await btn('Resolve duplicates (1)').click();
+  await btn('Preview import').click();
+  await expect(dialog).toContainText('Filter Coffee');
+  expect(uploads).toBe(0);
+  await btn('Cancel').click();
+  await p.unroute('**/api/v1/menu/ai/scan', block);
   // The paid provider is simulated. The signed workbook and import use the real API.
   const scanned = {
     name: 'Cardamom Milk',
@@ -227,7 +268,8 @@ export async function verifyOwner(browser, base, credentials, errors) {
     mimeType: 'image/png',
     buffer: PNG.sync.write(new PNG({ width: 10, height: 10, fill: true })),
   });
-  await btn('Scan & preview').click();
+  await field('Use paid OpenRouter scanning').check();
+  await btn('Scan with OpenRouter (paid)').click();
   await btn('Resolve duplicates (2)').click();
   await expect(dialog).toContainText('0 duplicates');
   await btn('Preview import').click();
@@ -237,24 +279,7 @@ export async function verifyOwner(browser, base, credentials, errors) {
   await btn('Done').click();
   await field('Find dishes').fill('Cardamom Milk');
   await btn('Edit Cardamom Milk').click();
-  await p.route(
-    '**/api/v1/menu/ai/image',
-    (route) =>
-      route.fulfill({
-        json: {
-          imageUrl: '/api/v1/menu/photos/' + randomUUID(),
-          preview:
-            'data:image/png;base64,' +
-            PNG.sync
-              .write(new PNG({ width: 10, height: 10, fill: true }))
-              .toString('base64'),
-        },
-      }),
-    { times: 1 },
-  );
-  await btn('Generate dish image').click();
-  await expect(dialog.getByRole('img', { name: 'Dish preview' })).toBeVisible();
-  await btn('Restore original').click();
+  await expect(btn('Generate dish image')).toHaveCount(0);
   await btn('Cancel').click();
   await link('Tables & QR');
   await btn('Add table').click();

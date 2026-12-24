@@ -1,3 +1,4 @@
+import { parseMenu } from './parseMenu';
 import { useState } from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
@@ -51,27 +52,26 @@ it('keeps existing dishes and the first scanned match, with undo and editable fi
   await user.click(screen.getByText('Preview import'));
   expect(preview).toHaveBeenCalledOnce();
 });
-it('generates from current dish details and lets the owner restore the original before saving', async () => {
-  const user = userEvent.setup();
-  const original = 'https://example.org/tea.jpg';
-  vi.mocked(staff).mockResolvedValue({
-    imageUrl: '/api/v1/menu/photos/abc',
-    preview: 'data:image/webp;base64,AA==',
-  });
-  render(
-    <form>
-      <input name="name" defaultValue="Tea" />
-      <input name="description" defaultValue="Hot" />
-      <DishImage initial={original} owner />
-    </form>,
+it('preserves existing dish photos without offering generation', () => {
+  render(<DishImage initial="/api/v1/menu/photos/abc" />);
+  expect(screen.getByRole('img').getAttribute('src')).toBe(
+    '/api/v1/menu/photos/abc',
   );
-  await user.click(screen.getByText('Generate dish image'));
-  expect(staff).toHaveBeenCalledWith(
-    'menu/ai/image',
-    expect.anything(),
-    'POST',
-    { name: 'Tea', description: 'Hot' },
+  expect(screen.queryByText('Generate dish image')).toBeNull();
+  expect(staff).not.toHaveBeenCalled();
+});
+it('reads headings, prices and explicit diet labels without guessing', () => {
+  const rows = parseMenu(
+    'Breakfast\n1. Masala Dosa (Veg) ... Rs. 125.50\nEgg Roll [Non-Veg] ₹80\nDrinks\nCoffee 45/-',
   );
-  await user.click(await screen.findByText('Restore original'));
-  expect(screen.getByDisplayValue(original)).toBeTruthy();
+  expect(rows.map((d) => [d.category, d.name, d.price, d.dietary])).toEqual([
+    ['Breakfast', 'Masala Dosa', '125.50', 'VEGETARIAN'],
+    ['Breakfast', 'Egg Roll', '80', 'NON_VEGETARIAN'],
+    ['Drinks', 'Coffee', '45', 'UNKNOWN'],
+  ]);
+});
+it('reads regional digits and leaves multiple prices for review', () => {
+  expect(
+    parseMenu('चाय २५\nকফি৪৫\nPizza 80 / 100').map((d) => d.price),
+  ).toEqual(['25', '45', '']);
 });
