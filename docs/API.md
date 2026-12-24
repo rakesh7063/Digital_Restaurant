@@ -231,4 +231,4 @@ The POST routes under /api/v1 require a restaurant owner JWT.
 | POST /menu/ai/image | JSON {"name":"Tea","description":"Masala chai"}. Returns imageUrl and data URI preview. Attach imageUrl using normal dish create or edit. |
 | GET /menu/photos/:id | Public WebP only when linked to a menu item in the image’s enabled restaurant. |
 
-20 scans and 20 generations per restaurant per rolling hour. Provider attempts including failures are audited. Throttling returns 429, missing key 503 and provider errors 502. No automatic paid retries.
+20 scans and 20 generations per restaurant per rolling hour. Provider attempts including failures are audited. Throttling returns 429, missing key 503, provider access or credit restrictions 424 and other provider errors 502. No automatic paid retries.

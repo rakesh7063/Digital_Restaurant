@@ -88,7 +88,7 @@ export class MenuAI {
         data: { restaurantId, actorId, action, resourceId: randomUUID() },
       });
     });
-    const model = image ? 'openai/gpt-5-image-mini' : 'openai/gpt-4.1-mini';
+    const model = image ? 'openai/gpt-5.4-image-2' : 'openai/gpt-4.1-mini';
     try {
       const response = await fetch(
         'https://openrouter.ai/api/v1/chat/completions',
@@ -109,7 +109,23 @@ export class MenuAI {
           }),
         },
       );
-      if (!response.ok || !response.body) throw Error();
+      if (!response.ok) {
+        await response.body?.cancel();
+        if ([401, 402, 403, 404].includes(response.status)) {
+          const reason =
+            response.status === 401
+              ? 'Check the server API key.'
+              : response.status === 402
+                ? 'Check available credits and key limits.'
+                : 'Check the key’s allowed models, providers and data policy.';
+          throw new HttpException(
+            'OpenRouter cannot access ' + model + '. ' + reason,
+            424,
+          );
+        }
+        throw Error();
+      }
+      if (!response.body) throw Error();
       let length = 0;
       const chunks: Uint8Array[] = [];
       for await (const chunk of response.body) {
@@ -124,7 +140,9 @@ export class MenuAI {
         content: string;
         images?: { image_url: { url: string } }[];
       };
-    } catch {
+    } catch (error) {
+      if (error instanceof HttpException && error.getStatus() === 424)
+        throw error;
       throw new BadGatewayException(
         'OpenRouter could not complete the request. Check the API key, credits and model access before retrying.',
       );

@@ -363,3 +363,7 @@ Created ai-enhanchment at render-demo 4ca9082. Added owner-only OpenRouter photo
 PASSED locally with Node 24 and disposable PostgreSQL 17 — 20 migrations and repeat deploy, backend build and lint, 19 unit tests, 69 integration tests, backend service browser suite, frontend lint, typecheck, 83 unit tests, production build and Playwright including owner scan, duplicate handling, import and image preview. Paid OpenRouter responses were simulated. Database writes, cross-tenant denial, upload validation and linked image delivery were exercised locally.
 
 MANUAL VERIFICATION REQUIRED — configure a privately held capped OPENROUTER_API_KEY and check live results with a sample photo and dish. No live provider results, hosted migrations, CI or deployment verified. Discarded previews remain stored, so monitor database usage.
+
+## 2026-12-24 — Live OpenRouter check
+
+Key authenticated against the filtered catalog. BLOCKED — the provider excluded both GPT-4.1 Mini OCR endpoints because verified Zero Data Retention was required. The previous image model was retired. Switched to openai/gpt-5.4-image-2 and verified the provider excluded its sole endpoint under the same account policy. No live OCR or generated image was produced. Privacy settings unchanged. Synthetic input only, disposable PostgreSQL. PASSED — backend build, 13 management integration tests including sanitized HTTP 424 handling and frontend typecheck.

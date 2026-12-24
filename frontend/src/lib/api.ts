@@ -118,7 +118,7 @@ export async function request<T>(
     const error = new ApiError(response.status);
     if (
       (ai || excel) &&
-      [400, 403, 409, 413, 429, 502, 503].includes(response.status)
+      [400, 403, 409, 413, 424, 429, 502, 503].includes(response.status)
     ) {
       const detail = await response.json().catch(() => null);
       if (typeof detail?.message === 'string') error.message = detail.message;

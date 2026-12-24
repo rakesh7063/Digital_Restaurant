@@ -664,6 +664,9 @@ test('owner AI scan uses signed workbook approval and generated photos stay tena
       .post('menu/ai/image')
       .send(input)
       .expect(201);
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).model).toBe(
+      'openai/gpt-5.4-image-2',
+    );
     expect(photo.preview).toMatch(/^data:image\/webp/);
     await api().get(photo.imageUrl).expect(404);
     await as(foreign)
@@ -685,6 +688,12 @@ test('owner AI scan uses signed workbook approval and generated photos stay tena
       .expect(200);
     fetchMock.mockResolvedValueOnce(response({ content: 'not JSON' }));
     await scan().expect(502);
+    fetchMock.mockResolvedValueOnce(
+      new Response('private detail', { status: 404 }),
+    );
+    const denied = await scan().expect(424);
+    expect(denied.body.message).toContain('allowed models');
+    expect(denied.body.message).not.toContain('private detail');
   } finally {
     fetchMock.mockRestore();
     if (old === undefined) delete process.env.OPENROUTER_API_KEY;
