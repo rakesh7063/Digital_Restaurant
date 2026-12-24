@@ -355,3 +355,34 @@ PASSED. Accepted Sample Menu, reordered headers, INR and preparation aliases. Ig
 - **PASSED locally** Node 24 npm ci, Prisma generate, migrate and status (19 migrations), builds, lint and TypeScript checks. Backend 19 unit and 68 integration tests, frontend 81 tests, backend browser and Playwright with test mail and isolated Docker HTTPS with SMTP disabled. Covered table QR and sessions, guest ordering, waiter, kitchen, billing, feedback, tenant isolation, Excel import/export, owner and platform. WebSocket and log checks passed. Vite emitted bundle warnings and transient development proxy disconnects.
 - **BLOCKED** New hosted CI and production rollout have no approval. Prior render-demo f2a17f0 passed GitHub Actions run 51037359862. No push, production migration, hosted data access or dashboard change.
 - **MANUAL VERIFICATION REQUIRED** Follow docs/DATABASE_SECURITY.md and docs/supabase-audit.sql. Review hosted ACLs, incident evidence, owners, backups and third-party consumers, disable Data API, obtain approval and recheck Security Advisor after migration. Separate runtime credentials are designed only. The current trusted Prisma owner bypasses RLS and depends on Nest tenant checks.
+
+## 2026-12-23 — First-order verification and deferred table occupancy
+
+Previously a copied static QR could start an empty session and prevent guests from ordering. Scans, drafts and pending requests now leave the table available. Accepting the matched device in person commits the session, confirmed order, kitchen ticket and authorization together. Additional devices require staff approval for that specific party. Subsequent orders use the existing workflow. The old public start endpoint returns 410 for valid scans. See [API examples](docs/API.md#first-orders-and-device-approval), [rollout](docs/DEPLOYMENT.md#deferred-occupancy-rollout) and [device checks](docs/DEVICE_ACCEPTANCE.md).
+
+- PASSED locally — isolated PostgreSQL 17 migrations through 20261223120000_deferred_occupancy, Prisma validation, Node 24 backend build, lint, type checking and 23 unit tests. Frontend build, lint, type checking and 82 tests passed. Both backend browser and React Playwright suites passed including real API ordering, lost-response replay, staff approvals, billing, reporting, owner and platform routes.
+- PASSED locally — 73 PostgreSQL integration tests across nine suites including concurrency, rollback, device grants, expiry settings, owner history, isolation, payment and ratings. The isolated Docker HTTPS rehearsal passed with SMTP disabled, including headers, route precedence, health, WebSocket upgrade and release log checks.
+- MANUAL VERIFICATION REQUIRED — match references with two real phones, evaluate audio and reconnection on restaurant hardware and observe shared-network rate limits. The browser UUID is an abuse signal only. Staff must check physical presence.
+- NOT RUN for these changes — hosted CI, hosted migration and deployment. [GitHub Actions 51243492116](https://github.com/rakesh7063/Digital_Restaurant/actions/runs/51243492116) passed for the previous commit 4ca9082.
+
+### Changed files
+
+- Root — `PROGRESS.md`, `README.md`
+- backend/prisma/migrations/20261223120000_deferred_occupancy/ — `migration.sql`
+- backend/prisma/ — `schema.prisma`
+- backend/src/modules/dining/ — `index.ts`, `service.ts`
+- backend/src/modules/notification/ — `gateway.ts`, `index.ts`
+- backend/src/modules/order/ — `index.ts`, `verification.ts`
+- backend/src/modules/table/ — `controller.ts`, `repository.ts`, `service.ts`
+- backend/test/ — `active-visit.ts`, `dining.integration.ts`, `operations.integration.ts`, `service.browser.mjs`, `table.integration.ts`, `verification.spec.ts`
+- docs/ — `API.md`, `DATABASE.md`, `DATABASE_SECURITY.md`, `DEMO_GUIDE.md`, `DEPLOYMENT.md`, `DEVICE_ACCEPTANCE.md`, `HLD.md`, `LLD.md`, `SECURITY.md`
+- frontend/dining/ — `menu.js`
+- frontend/src/features/dining/ — `Components.tsx`, `Dining.tsx`, `api.ts`
+- frontend/src/features/floor/ — `FirstOrders.tsx`, `Floor.test.tsx`, `Floor.tsx`
+- frontend/src/features/notifications/ — `events.ts`
+- frontend/staff/ — `operations.js`
+- frontend/tests/ — `browser.mjs`, `dining.mjs`
+
+## 2026-12-23 — Local QR cart repair
+
+The phone preview called POST /dining/drafts against a stale local Docker API (404). Backed up local PostgreSQL, rebuilt only the API and verified 20 completed migrations, up from 18. Rebuilt the preview and added a specific unavailable-ordering message and browser regression for 404 and retry. Frontend build, lint, typecheck and 82 tests passed. Mobile-sized Edge on the LAN preview verified a simulated 404, successful retry, adding Butter Naan at Garden 1 and reload persistence without creating a session. House Special Drink remains unavailable per the local menu. No hosted changes or physical phone verification.

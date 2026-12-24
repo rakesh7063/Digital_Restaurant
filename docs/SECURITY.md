@@ -20,9 +20,9 @@ Staff assignment is restricted to four operational roles. Neither self-managemen
 ## Dining credentials
 The printable QR contains a reusable 256-bit random code. It identifies a table and can be reprinted by authorized managers. Anyone with a copy can check in while the table is free. A scan does not prove physical presence. Rotate exposed codes and replace the printed image. Restrict access to QR printouts and backups.
 
-The scan page reads the URL fragment in the browser and sends it in the POST body. The API returns a separate random 256-bit session token after confirmation. Only its SHA-256 digest is stored in PostgreSQL. The browser retains the token in sessionStorage for the current tab. Use HTTPS outside local development. The active session expires after 60 minutes. Rotation, disabling and manual closure revoke access immediately. These actions are blocked while the session has unsettled orders. Re-enabling restores the printed code unless it was rotated.
+The scan page reads the URL fragment in the browser and sends it in the POST body. Draft creation returns independent random 256-bit request and visit credentials. The second grants no access until staff approve the exact request. Only its SHA-256 digest is stored in PostgreSQL. The browser retains the token in sessionStorage for the current tab. Use HTTPS outside local development. The active session expires after 60 minutes. Rotation, disabling and manual closure revoke access immediately. These actions are blocked while the session has unsettled orders. Re-enabling restores the printed code unless it was rotated.
 
-Public preview and session creation use per-IP in-process throttling. Cart routes use RequiresDining and CurrentDining to resolve the live tenant, table and session together. Staff JWTs cannot substitute for dining credentials.
+Public preview and draft creation use per-IP in-process throttling. Verified cart routes use RequiresDining and CurrentDining to resolve the live tenant, table and session together. Staff JWTs cannot substitute for dining credentials.
 
 ## Customer cart
 A printed QR is sufficient for browsing and does not authorize cart access. The server derives both tenant and session from the dining credential. Requests never accept prices. The frontend renders menu text using textContent. The scan page restricts scripts, styles and API requests to its own origin.
@@ -43,3 +43,8 @@ A successful password change invalidates the link, revokes existing access and r
 ## Public schema
 
 See the [security audit and role design](DATABASE_SECURITY.md) and [read-only catalog queries](supabase-audit.sql). A successful local run cannot establish hosted exposure or remediation.
+
+## Copied QR codes
+Previously anyone with a copied code could create a session and block the table remotely. Staff must now match the reference on the physical device. A screenshot, browser UUID or reference is never authentication. A verified extra device shares the party’s orders and bill. Confirm consent before approving it. Bearer theft and careless staff approval remain risks. Never send tokens in screenshots or logs.
+
+Per minute the pilot allows 300 opens and 300 submissions per source IP, ten opens per browser, 150 edits/submissions and 120 status reads per credential. Browser identifiers can be reset. Limits in memory are per process. Configure trusted proxy handling only behind controlled ingress. Avoid a table-wide lockout on public requests. Owners can inspect the last 50 rejected or expired requests and counts of devices with three or more pending, rejected or expired submissions in ten minutes. A shared network or repeated retries alone do not prove abuse.

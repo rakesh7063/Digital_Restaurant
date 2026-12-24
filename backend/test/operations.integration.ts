@@ -1,3 +1,4 @@
+import { activeVisit } from './active-visit';
 import { inbox } from './inbox';
 let mail: Awaited<ReturnType<typeof inbox>>;
 import { INestApplication } from '@nestjs/common';
@@ -39,10 +40,7 @@ async function setup(t = a) {
   const table = await db.restaurantTable.create({
     data: { name: randomUUID(), capacity: 4, restaurantId: t, qrCode },
   });
-  const { body: s } = await api()
-    .post('/api/v1/dining/sessions')
-    .send({ code: qrCode })
-    .expect(201);
+  const s = await activeVisit(app, qrCode);
   const item = await db.menuItem.create({
     data: {
       name: randomUUID(),
@@ -116,6 +114,7 @@ afterAll(async () => {
       db.payment.deleteMany({ where }),
       db.bill.deleteMany({ where }),
       db.kitchenTicket.deleteMany({ where }),
+      db.pendingOrderRequest.deleteMany({ where }),
       db.order.deleteMany({ where }),
       db.tableSession.deleteMany({ where }),
       db.restaurantTable.deleteMany({ where }),
@@ -831,8 +830,7 @@ test('expired guest access cannot release an unsettled table or abandon a check'
     data: { expiresAt: new Date(0) },
   });
   await guest.get('dining/orders').expect(401);
-  const start = () =>
-    api().post('/api/v1/dining/sessions').send({ code: table.qrCode });
+  const start = () => as(waiter).post('tables/' + table.id + '/sessions');
   await start().expect(409);
   await as(owner)
     .post('tables/' + table.id + '/qr/rotate')
@@ -1181,3 +1179,287 @@ test.each([
     ).toMatchObject({ stars, status });
   },
 );
+
+async function verificationSetup() {
+  const code = randomBytes(32).toString('base64url');
+  const table = await db.restaurantTable.create({
+    data: { restaurantId: a, name: randomUUID(), capacity: 4, qrCode: code },
+  });
+  const item = await db.menuItem.create({
+    data: {
+      restaurantId: a,
+      categoryId: a,
+      name: randomUUID(),
+      price: '52.25',
+    },
+  });
+  const open = (joining = false, browser: string = randomUUID()) =>
+    api().post('/api/v1/dining/drafts').send({ code, browser, joining });
+  const pending = async (expected = '104.50') => {
+    const { body: d } = await open().expect(201);
+    const { body: cart } = await as(d.token)
+      .put('dining/drafts/cart/items/' + item.id, { quantity: 2 })
+      .expect(200);
+    expect(cart.subtotal).toBe(expected);
+    const input = {
+      quote: cart.quote,
+      requestId: randomUUID(),
+      notes: 'No chilli',
+    };
+    const submit = () => as(d.token).post('dining/drafts/submit', input);
+    const { body } = await submit().expect(201);
+    return { ...d, id: body.id, reference: body.reference, submit };
+  };
+  const approve = (id: string, actor = waiter) =>
+    as(actor).post('first-orders/' + id + '/approve', { present: true });
+  const sessions = () =>
+    db.tableSession.count({ where: { restaurantId: a, tableId: table.id } });
+  return { open, pending, approve, table, item, code, sessions };
+}
+test('remote requests never claim the table, approval is atomic, scoped and repeat safe', async () => {
+  const { open, pending, approve, code, sessions, table } =
+    await verificationSetup();
+  await api().post('/api/v1/dining/sessions').send({ code }).expect(410);
+  for (const endpoint of ['menu', 'preview'])
+    await api()
+      .post('/api/v1/dining/' + endpoint)
+      .send({ code })
+      .expect(200);
+  const remote = await pending(),
+    genuine = await pending();
+  await genuine.submit().expect(201);
+  expect(await sessions()).toBe(0);
+  expect((await as(waiter).get('tables/' + table.id)).body.status).toBe(
+    'AVAILABLE',
+  );
+  const list = (await as(waiter).get('first-orders').expect(200)).body.pending;
+  expect(
+    list.filter(
+      (r: { reference: string }) => r.reference === genuine.reference,
+    ),
+  ).toHaveLength(1);
+  expect(JSON.stringify(list)).not.toContain(genuine.accessKey);
+  await as(kitchen).get('first-orders').expect(403);
+  await approve(genuine.id, foreign).expect(404);
+  await approve(genuine.id, cashier).expect(403);
+  await as(waiter)
+    .post('first-orders/' + genuine.id + '/approve', { present: false })
+    .expect(400);
+  for (const token of [
+    code,
+    genuine.token,
+    genuine.reference,
+    genuine.accessKey,
+  ])
+    await as(token).get('dining/orders').expect(401);
+  const base = (await app.getUrl()) + '/updates';
+  const connect = (requestToken: string) =>
+    io(base, {
+      auth: { requestToken },
+      transports: ['websocket'],
+      reconnection: false,
+    });
+  const mine = connect(genuine.token),
+    other = connect(remote.token);
+  let leaked = false;
+  try {
+    await Promise.all(
+      [mine, other].map(
+        (s) => new Promise((resolve) => s.once('connect', () => resolve(true))),
+      ),
+    );
+    other.on('changed', () => {
+      leaked = true;
+    });
+    const event = new Promise((resolve) => mine.once('changed', resolve));
+    const result = await Promise.all([
+      approve(genuine.id),
+      approve(genuine.id, owner),
+    ]);
+    expect(result.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(await event).toBeUndefined();
+    expect(leaked).toBe(false);
+  } finally {
+    mine.disconnect();
+    other.disconnect();
+  }
+  expect(await sessions()).toBe(1);
+  await approve(remote.id).expect(409);
+  await as(remote.accessKey).get('dining/access').expect(401);
+  const customer = as(genuine.accessKey);
+  const { body: visit } = await customer.get('dining/access').expect(200);
+  const { body: orders } = await customer.get('dining/orders').expect(200);
+  expect(orders).toHaveLength(1);
+  expect(orders[0]).toMatchObject({
+    notes: 'No chilli',
+    status: 'CONFIRMED',
+    total: '104.50',
+  });
+  expect(
+    await db.kitchenTicket.count({
+      where: { restaurantId: a, orderId: orders[0].id },
+    }),
+  ).toBe(1);
+  await as(waiter)
+    .post('tables/sessions/' + visit.sessionId + '/close')
+    .expect(409);
+  await open().expect(409);
+  const otherBrowser = randomUUID();
+  const { body: join } = await open(true, otherBrowser).expect(201);
+  await open(true, otherBrowser).expect(409);
+  await as(join.accessKey).get('dining/orders').expect(401);
+  await approve(join.sessionId).expect(201);
+  await as(join.token).get('dining/orders').expect(401);
+  expect(
+    (await as(join.accessKey).get('dining/orders').expect(200)).body,
+  ).toEqual(orders);
+  expect(await sessions()).toBe(1);
+  const ticket = await db.kitchenTicket.findFirstOrThrow({
+    where: { restaurantId: a, orderId: orders[0].id },
+  });
+  for (const step of ['start', 'ready'])
+    await as(kitchen)
+      .post('kitchen/tickets/' + ticket.id + '/' + step)
+      .expect(201);
+  await as(waiter)
+    .post('orders/' + orders[0].id + '/serve')
+    .expect(201);
+  const { body: bill } = await as(cashier)
+    .post('bills', { sessionId: visit.sessionId })
+    .expect(201);
+  await as(cashier)
+    .post('payments', { billId: bill.id, amount: bill.total, method: 'CASH' })
+    .expect(201);
+  await customer.get('dining/orders').expect(401);
+  await as(join.accessKey).get('dining/orders').expect(401);
+  expect((await as(waiter).get('tables/' + table.id)).body.status).toBe(
+    'AVAILABLE',
+  );
+  await api()
+    .post('/api/v1/feedback/rating')
+    .send({ token: visit.feedbackToken, stars: 5 })
+    .expect(201);
+});
+test('declined, expired, repriced and unavailable requests do not occupy a table', async () => {
+  const { pending, approve, sessions, item } = await verificationSetup();
+  const rejected = await pending();
+  await as(waiter)
+    .post('first-orders/' + rejected.id + '/reject')
+    .expect(201);
+  await approve(rejected.id).expect(409);
+  expect((await as(rejected.token).get('dining/drafts')).body.status).toBe(
+    'REJECTED',
+  );
+  const expired = await pending();
+  await db.pendingOrderRequest.updateMany({
+    where: { restaurantId: a, id: expired.id },
+    data: { expiresAt: new Date(Date.now() - 1000) },
+  });
+  await approve(expired.id).expect(409);
+  expect((await as(expired.token).get('dining/drafts')).body.status).toBe(
+    'EXPIRED',
+  );
+  for (const change of [{ price: '77.50' }, { available: false }]) {
+    const stale = await pending(change.price ? '104.50' : '155.00');
+    await db.menuItem.updateMany({
+      where: { restaurantId: a, id: item.id },
+      data: change,
+    });
+    await approve(stale.id).expect(409);
+    expect((await as(stale.token).get('dining/drafts')).body.reason).toMatch(
+      /prices/,
+    );
+  }
+  expect(await sessions()).toBe(0);
+  expect(
+    await db.orderItem.count({
+      where: { restaurantId: a, menuItemId: item.id },
+    }),
+  ).toBe(0);
+});
+test('two distinct requests compete for one seat; browser limits leave room for other diners', async () => {
+  const { open, pending, approve, sessions } = await verificationSetup();
+  const browser = randomUUID();
+  for (let i = 0; i < 10; i++) await open(false, browser).expect(201);
+  await open(false, browser).expect(429);
+  const one = await pending(),
+    two = await pending();
+  expect(
+    (await Promise.all([approve(one.id), approve(two.id, owner)]))
+      .map((r) => r.status)
+      .sort(),
+  ).toEqual([201, 409]);
+  expect(await sessions()).toBe(1);
+});
+test('a failed ticket write rolls back the first session, order and approval', async () => {
+  const { pending, approve, sessions, item } = await verificationSetup();
+  const request = await pending();
+  const transaction = db.$transaction.bind(db);
+  const fail = jest.spyOn(db, '$transaction').mockImplementationOnce((work) =>
+    transaction(async (tx) => {
+      const create = jest
+        .spyOn(tx.kitchenTicket, 'create')
+        .mockRejectedValueOnce(new Error('Simulated failed ticket write'));
+      try {
+        return await work(tx);
+      } finally {
+        create.mockRestore();
+      }
+    }),
+  );
+  try {
+    await approve(request.id).expect(500);
+  } finally {
+    fail.mockRestore();
+  }
+  expect(await sessions()).toBe(0);
+  expect(
+    await db.orderItem.count({
+      where: { restaurantId: a, menuItemId: item.id },
+    }),
+  ).toBe(0);
+  expect((await as(request.token).get('dining/drafts')).body.status).toBe(
+    'PENDING',
+  );
+  await approve(request.id).expect(201);
+});
+
+test('only owners set expiry and see verification history within their restaurant', async () => {
+  const set = (actor: string, minutes: number) =>
+    api()
+      .patch('/api/v1/first-orders/settings')
+      .auth(actor, { type: 'bearer' })
+      .send({ minutes });
+  await set(waiter, 1).expect(403);
+  await set(owner, 0).expect(400);
+  await set(owner, 16).expect(400);
+  await set(owner, 2).expect(200);
+  try {
+    const { pending } = await verificationSetup();
+    const draft = await pending();
+    const record = await db.pendingOrderRequest.findFirstOrThrow({
+      where: { restaurantId: a, id: draft.id },
+    });
+    expect(record.expiresAt.getTime() - record.submittedAt!.getTime()).toBe(
+      120000,
+    );
+    await as(owner)
+      .post('first-orders/' + draft.id + '/reject')
+      .expect(201);
+    const history = (await as(owner).get('first-orders').expect(200)).body;
+    expect(history.minutes).toBe(2);
+    expect(history.history).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: draft.id, status: 'REJECTED' }),
+      ]),
+    );
+    expect(
+      (await as(waiter).get('first-orders').expect(200)).body.history,
+    ).toBeUndefined();
+    expect(
+      JSON.stringify((await as(foreign).get('first-orders').expect(200)).body),
+    ).not.toContain(draft.id);
+  } finally {
+    await set(owner, 3).expect(200);
+  }
+});

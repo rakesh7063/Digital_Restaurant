@@ -5,7 +5,7 @@ import { priceChoice, variantKey, MenuService } from '../menu';
 import { TableService, DiningContext } from '../table';
 import { CartRepository } from './repository';
 
-function summary(rows: Awaited<ReturnType<CartRepository['lines']>>) {
+export function summary(rows: Awaited<ReturnType<CartRepository['lines']>>) {
   let subtotal = new Prisma.Decimal(0);
   let count = 0;
   const items = rows.map(({ id: lineId, variant, quantity, menuItem }) => {

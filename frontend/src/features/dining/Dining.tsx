@@ -86,11 +86,21 @@ function Workspace({ visit }: { visit: Visit }) {
     queryKey: [...prefix, active?.restaurantId, active?.sessionId],
     enabled: !!active,
     queryFn: () => readVisit(active!),
-    refetchInterval: live ? 30000 : 6000,
+    refetchInterval: active?.draft ? 3500 : live ? 30000 : 6000,
     staleTime: 0,
     gcTime: 0,
   });
   const data = details.data;
+  const verified = data?.approved;
+  const orderId = data?.first?.orderId;
+  useEffect(() => {
+    if (!verified || restore()?.scope !== scope) return;
+    save({ ...visit, scope: verified.sessionId, active: verified });
+    if (active) sessionStorage.removeItem('attempt:' + active.sessionId);
+    navigate(orderId ? '/guest/orders/' + orderId : '/guest/menu', {
+      replace: true,
+    });
+  }, [verified, scope, visit, orderId, navigate, active]);
   const error = details.error ?? menu.error;
   const expired =
     error instanceof ApiError && [400, 401, 403, 404].includes(error.status);
@@ -134,7 +144,9 @@ function Workspace({ visit }: { visit: Visit }) {
       if (!locked.current)
         void client.invalidateQueries({ queryKey: ['guest', scope] });
     };
-    const socket = io('/updates', { auth: { diningToken: token } });
+    const socket = io('/updates', {
+      auth: active?.draft ? { requestToken: token } : { diningToken: token },
+    });
     socket.on('connect', () => {
       setLive(true);
       refresh();
@@ -156,7 +168,7 @@ function Workspace({ visit }: { visit: Visit }) {
       window.removeEventListener('online', refresh);
       socket.disconnect();
     };
-  }, [scope, token, expiresAt, client, expired]);
+  }, [scope, token, expiresAt, client, expired, active?.draft]);
 
   async function run(action: () => Promise<void>) {
     if (locked.current || restore()?.scope !== scope) return;
@@ -180,6 +192,12 @@ function Workspace({ visit }: { visit: Visit }) {
         navigate('/guest/rescan', { replace: true });
         return;
       }
+      if (!active && status === 404) {
+        setMessage(
+          'Ordering is unavailable for this QR code. Scan again or ask staff for help.',
+        );
+        return;
+      }
       setMessage(
         [404, 409].includes(status)
           ? 'Details changed. Review the latest menu and cart.'
@@ -201,12 +219,20 @@ function Workspace({ visit }: { visit: Visit }) {
       const row = await submit(active, currentQuote, notes);
       setNotes('');
       if (restore()?.scope === scope)
-        navigate('/guest/orders/' + row.id, { replace: true });
+        navigate(active.draft ? '/guest/menu' : '/guest/orders/' + row.id, {
+          replace: true,
+        });
     });
   const adjust = (item: string, quantity: number, selection?: Selection) =>
     run(async () => {
       if (!active || retry) return;
-      const basket = await change(active.token, item, quantity, selection);
+      const basket = await change(
+        active.token,
+        item,
+        quantity,
+        selection,
+        active.draft,
+      );
       if (!basket.count) setNotes('');
       expected.current = basket.quote;
       if (data && restore()?.scope === scope)
@@ -215,9 +241,9 @@ function Workspace({ visit }: { visit: Visit }) {
           { ...data, basket },
         );
     });
-  const start = () =>
+  const start = (joining = false) =>
     run(async () => {
-      const next = await begin(visit);
+      const next = await begin(visit, joining);
       if (restore()?.scope === scope) {
         save(next);
         navigate('/guest/menu', { replace: true });
@@ -240,6 +266,66 @@ function Workspace({ visit }: { visit: Visit }) {
     );
   if (!menu.data || (active && !data)) return <Loading />;
   const restaurant = menu.data;
+  const first = data?.first;
+  if (
+    first &&
+    first.status !== 'DRAFT' &&
+    !(retry && first.status === 'PENDING')
+  ) {
+    const waiting = first.status === 'PENDING' || first.status === 'APPROVED';
+    return (
+      <main className="guest-shell min-h-dvh p-5">
+        <section
+          className="mx-auto mt-12 max-w-md space-y-5 rounded-3xl border bg-white p-6 text-center shadow-sm"
+          aria-live="polite"
+        >
+          <p className="font-bold text-accent">
+            {restaurant.restaurantName} · {restaurant.tableName}
+          </p>
+          <ChefHat className="mx-auto size-12 text-teal-700 motion-safe:animate-pulse" />
+          <h1 className="text-2xl font-bold">
+            {waiting
+              ? first.joining
+                ? 'Waiting for staff to approve this device'
+                : 'Order request sent. Our staff will confirm your order shortly.'
+              : first.status === 'EXPIRED'
+                ? 'Request expired'
+                : 'Request declined'}
+          </h1>
+          <p>
+            Reference{' '}
+            <strong className="tracking-widest">{first.reference}</strong>
+          </p>
+          {!first.joining && <p>Estimated total · {inr(first.total)}</p>}
+          {waiting ? (
+            <>
+              <p>
+                Show this reference to staff at your table. No code entry
+                needed.
+              </p>
+              <p>Expires {new Date(first.expiresAt).toLocaleTimeString()}</p>
+              <Button variant="outline" onClick={() => details.refetch()}>
+                Refresh status
+              </Button>
+            </>
+          ) : (
+            <>
+              <p>{first.reason || 'Please try again.'}</p>
+              <Button
+                onClick={() => {
+                  forget();
+                  scan(visit.code, visit.slug);
+                  navigate('/guest/menu', { replace: true });
+                }}
+              >
+                Try again
+              </Button>
+            </>
+          )}
+        </section>
+      </main>
+    );
+  }
   const order = data?.orders.find((o) => o.id === id);
   const basket = data?.basket;
   const bill = data?.bill;
@@ -254,11 +340,14 @@ function Workspace({ visit }: { visit: Visit }) {
   const onMenu = !checkout && !id;
   const action = !active ? (
     restaurant.available ? (
-      <Button className="w-full" onClick={start}>
+      <Button className="w-full" onClick={() => start()}>
         Start dining
       </Button>
     ) : (
-      <p>This table is occupied. Ask a waiter for help.</p>
+      <div>
+        <p>This table is occupied. Staff must verify additional devices.</p>
+        <Button onClick={() => start(true)}>Request to join</Button>
+      </div>
     )
   ) : !bill && basket ? (
     <Button asChild className="w-full">
@@ -350,7 +439,7 @@ function Workspace({ visit }: { visit: Visit }) {
             table={restaurant.tableName}
           />
         )}
-        {active && data && bill?.status !== 'PAID' && (
+        {active && !active.draft && data && bill?.status !== 'PAID' && (
           <div className="flex flex-wrap gap-2">
             {Object.entries({
               WAITER: 'Call waiter',

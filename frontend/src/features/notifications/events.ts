@@ -25,6 +25,11 @@ export const cues: Record<string, Cue> = {
     roles: [...floor, ...counter],
     notes: [1047, 1047, 784],
   },
+  FIRST_REQUEST: {
+    label: 'Verify guest at table',
+    roles: floor,
+    notes: [523, 784, 1047],
+  },
   ORDER_PLACED: { label: 'New order', roles: floor, notes: [523, 659] },
   ORDER_CONFIRMED: {
     label: 'New kitchen ticket',

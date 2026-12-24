@@ -1,3 +1,4 @@
+import { activeVisit } from './active-visit';
 import { INestApplication } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'node:crypto';
 import request from 'supertest';
@@ -29,10 +30,7 @@ async function session(restaurantId = a) {
   await db.restaurantTable.create({
     data: { restaurantId, qrCode, name: randomUUID(), capacity: 4 },
   });
-  const { body } = await api()
-    .post('/api/v1/dining/sessions')
-    .send({ code: qrCode })
-    .expect(201);
+  const body = await activeVisit(app, qrCode);
   return body as { token: string; sessionId: string };
 }
 async function dish(price: string, restaurantId = a, available = true) {
@@ -82,6 +80,7 @@ afterAll(async () => {
   const where = { restaurantId: { in: [a, b] } };
   if (db)
     await db.$transaction([
+      db.pendingOrderRequest.deleteMany({ where }),
       db.tableSession.deleteMany({ where }),
       db.restaurantTable.deleteMany({ where }),
       db.menuItem.deleteMany({ where }),

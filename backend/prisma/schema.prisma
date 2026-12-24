@@ -8,6 +8,7 @@ datasource db {
 }
 
 model Restaurant {
+  approvalMinutes Int @default(3)
   googleReviewUrl String? @db.VarChar(512)
   minRatings Int @default(5)
   slug String @unique @default(uuid()) @db.VarChar(63)
@@ -60,6 +61,7 @@ model Role {
 }
 
 model User {
+  firstRequests PendingOrderRequest[]
   fullName String? @db.VarChar(100)
   mobile String? @db.VarChar(16)
   payments     Payment[]
@@ -165,6 +167,7 @@ model MenuItem {
 }
 
 model RestaurantTable {
+  firstRequests PendingOrderRequest[]
   id           String         @id @default(uuid()) @db.Uuid
   restaurantId String         @db.Uuid
   createdAt    DateTime       @default(now()) @db.Timestamptz(3)
@@ -181,6 +184,7 @@ model RestaurantTable {
 }
 
 model TableSession {
+  firstRequests PendingOrderRequest[]
   orders        Order[]
   bill          Bill?
   requests      ServiceRequest[]
@@ -239,6 +243,7 @@ enum RequestKind {
 }
 
 model Order {
+  firstRequests PendingOrderRequest[]
   notes           String?        @db.VarChar(300)
   rejectionReason String?        @db.VarChar(200)
   manual          Boolean        @default(false)
@@ -465,4 +470,53 @@ model DishRating {
   dish MenuItem @relation(fields:[restaurantId,menuItemId],references:[restaurantId,id],onDelete:Restrict)
   @@id([restaurantId,billId,menuItemId])
   @@index([restaurantId,menuItemId])
+}
+
+enum VerificationStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+model PendingOrderRequest {
+  id            String             @id @default(uuid()) @db.Uuid
+  restaurantId  String             @db.Uuid
+  tableId       String             @db.Uuid
+  table         RestaurantTable    @relation(fields: [restaurantId, tableId], references: [restaurantId, id], onDelete: Cascade)
+  createdAt     DateTime           @default(now()) @db.Timestamptz(3)
+  submittedAt   DateTime?          @db.Timestamptz(3)
+  expiresAt     DateTime           @db.Timestamptz(3)
+  reviewedAt    DateTime?          @db.Timestamptz(3)
+  reviewerId    String?            @db.Uuid
+  reviewer      User?              @relation(fields: [restaurantId, reviewerId], references: [restaurantId, id], onDelete: Restrict)
+  status        VerificationStatus @default(DRAFT)
+  reference     String             @db.VarChar(10)
+  digest        String             @unique @db.Char(64)
+  browser       String             @db.Char(64)
+  sessionDigest String             @unique @db.Char(64)
+  qrDigest      String             @db.Char(64)
+  items         Json               @default("[]")
+  notes         String?            @db.VarChar(300)
+  quote         String?            @db.Char(64)
+  total         Decimal            @default(0) @db.Decimal(18, 2)
+  requestId     String?            @db.Uuid
+  reason        String?            @db.VarChar(200)
+  joining       Boolean            @default(false)
+  sessionId     String?            @db.Uuid
+  session       TableSession?      @relation(fields: [restaurantId, sessionId], references: [restaurantId, id], onDelete: Restrict)
+  orderId       String?            @db.Uuid
+  order         Order?             @relation(fields: [restaurantId, orderId], references: [restaurantId, id], onDelete: Restrict)
+
+  @@unique([restaurantId, id])
+  @@unique([restaurantId, reference])
+  @@unique([restaurantId, browser, requestId])
+  @@unique([restaurantId, orderId])
+  @@index([restaurantId, status, submittedAt])
+  @@index([restaurantId, tableId, status])
+  @@index([restaurantId, sessionId])
+  @@index([restaurantId, reviewerId])
+  @@index([restaurantId, browser, createdAt])
+  @@index([status, expiresAt])
 }

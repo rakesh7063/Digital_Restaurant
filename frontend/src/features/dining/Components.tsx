@@ -535,6 +535,12 @@ export function Basket({
           {inr(cart.subtotal)}
         </div>
       )}
+      {cart.estimatedTotal && (
+        <p className="text-sm">
+          Discount {inr(cart.discount ?? '0.00')} · Tax{' '}
+          {inr(cart.tax ?? '0.00')} · Estimated total {inr(cart.estimatedTotal)}
+        </p>
+      )}
       {place ? (
         <>
           <p className="text-sm text-muted">

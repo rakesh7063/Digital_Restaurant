@@ -14,8 +14,8 @@ For an optional platform administrator in development, run `docker compose exec 
 
 ## Walk through a sale
 1. Sign in at [Staff](http://localhost:8080/staff). An owner can demonstrate every operational screen. For a multi-device demo, use separate browser sessions for each staff role.
-2. Under Tables, open Garden 1 and choose **QR code → Open menu**. Browsing doesn't occupy the table. Start dining, add two Masala Dosas, review the 251.00 INR cart and place the order. Try **Call waiter**.
-3. On Floor, resolve the service request and confirm the order. Declining a pending order instead keeps it out of the bill.
+2. Under Tables, open Garden 1 and choose **QR code → Open menu**. Browsing doesn't occupy the table. Start dining, add two Masala Dosas, review the 251.00 INR cart and place the order. Show the reference to the waiter. The table is still available and the kitchen has no ticket.
+3. On Floor, match the reference at the table, check Guest present and select Accept Order. Show the occupied table and one ticket. Try **Call waiter** and resolve it. Declining a pending order instead keeps it out of the bill.
 4. On Kitchen, select **Start cooking**, then **Mark ready**. The guest sees the status and the waiter sees a ready order. Select **Mark served** on Floor.
 5. The diner can request the bill. On Counter, issue a bill for the table. All non-declined orders must be served. Issuing stops further ordering for that session.
 6. Record a simulated full cash, UPI or card payment. This records money received elsewhere. No external payment is initiated. View or print the receipt. Check the paid status on the guest screen.

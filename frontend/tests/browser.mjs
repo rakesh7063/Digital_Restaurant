@@ -265,6 +265,7 @@ try {
       db.payment.deleteMany({ where }),
       db.bill.deleteMany({ where }),
       db.kitchenTicket.deleteMany({ where }),
+      db.pendingOrderRequest.deleteMany({ where }),
       db.order.deleteMany({ where }),
       db.tableSession.deleteMany({ where }),
       db.restaurantTable.deleteMany({ where }),

@@ -220,7 +220,7 @@ class ServiceDesk {
       },
     );
   }
-  async recent(restaurantId: string) {
+  async recent(restaurantId: string, floor: boolean) {
     const rows = await this.db.notification.findMany({
       where: { restaurantId },
       select: {
@@ -233,10 +233,36 @@ class ServiceDesk {
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: 30,
     });
-    return rows.map(({ session, ...event }) => ({
-      ...event,
-      tableName: session.table.name,
-    }));
+    const first = floor
+      ? await this.db.pendingOrderRequest.findMany({
+          where: {
+            restaurantId,
+            status: 'PENDING',
+            expiresAt: { gt: new Date() },
+          },
+          select: {
+            id: true,
+            submittedAt: true,
+            table: { select: { name: true } },
+          },
+          orderBy: { submittedAt: 'desc' },
+          take: 30,
+        })
+      : [];
+    return [
+      ...first.map((r) => ({
+        id: r.id,
+        createdAt: r.submittedAt!,
+        kind: 'FIRST_REQUEST',
+        tableName: r.table.name,
+      })),
+      ...rows.map(({ session, ...event }) => ({
+        ...event,
+        tableName: session.table.name,
+      })),
+    ]
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, 30);
   }
 }
 @ApiTags('Service')
@@ -284,8 +310,13 @@ class ServiceController {
   ) {
     return this.desk.resolve(user, id);
   }
-  @Get('notifications') recent(@CurrentTenant() t: string) {
-    return this.desk.recent(t);
+  @Get('notifications') recent(@CurrentUser() a: Principal) {
+    return this.desk.recent(
+      a.restaurantId,
+      a.roles.some((r) =>
+        ['WAITER', 'RESTAURANT_OWNER', 'MANAGER'].includes(r),
+      ),
+    );
   }
 }
 @Global()

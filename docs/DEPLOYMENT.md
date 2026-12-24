@@ -94,3 +94,9 @@ Use [the VPS runbook](VPS_PILOT.md) for one HTTPS origin serving React, /api and
 ### Password recovery regression
 
 The login and recovery pages both label a control Email address. A lazy route transition can retain the login form long enough for a browser test to fill it. Native required-field validation then prevents the empty recovery form from posting. Scope the field to the recovery form, register the response listener before submission and check the body and status. CI exercises both the loopback inbox (202, link redemption and login) and isolated HTTPS (503, visible unavailable alert). The rehearsal explicitly blanks SMTP settings even when host settings are present.
+
+## Deferred occupancy rollout
+1. Back up and test restoration on an isolated database. Rehearse with existing sessions. Schedule the change between services. Drain older API instances so the old public session endpoint cannot remain reachable.
+2. After deployment approval, from backend with the migration connection run `npx prisma migrate status`, `npx prisma migrate deploy` then `npx prisma migrate status`. Build with the matching generated Prisma client. Confirm migration 20261223120000_deferred_occupancy and check RLS and runtime grants on PendingOrderRequest as described in DATABASE_SECURITY.md.
+3. Release the API and both clients together over HTTPS, clear stale assets, verify Socket.IO and polling, and refresh old tabs. Existing printed QR codes work. Verify a valid POST /api/v1/dining/sessions returns 410. Run the two-device checklist before opening service.
+4. If checks fail, pause guest ordering and use staff ordering. Keep the additive schema and data. Roll forward with a corrected build. If reverting binaries, first block the retired session creation route at ingress and drain active visits. Older servers cannot use new device grants. Never reset the database or drop request history to undo a release.

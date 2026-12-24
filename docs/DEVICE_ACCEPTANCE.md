@@ -12,7 +12,7 @@
 
 - [ ] Android camera and Chrome on Wi-Fi. Scan the first code, verify certificate, restaurant, table, no registration prompt and no token in the resulting address. Check menu, categories, photos and labels. Repeat on cellular.
 - [ ] iPhone camera and Safari. Scan the second code. Repeat the identity and privacy checks. Verify portrait, landscape, keyboard and cart controls. Confirm each phone cannot open the other table's order.
-- [ ] On each phone add two quantities, change quantity, write a kitchen note and compare server subtotal. Tap submit twice and refresh. Confirm one order number and the original note. Record time to usable menu.
+- [ ] On each phone add two quantities, change quantity, write a kitchen note and compare server subtotal. Tap submit twice and refresh. Confirm one request reference, have staff verify and accept it in person, then confirm one order number and the original note. Record time to usable menu.
 - [ ] Test sold-out and price changes before placing another order. Confirm a clear review prompt. Use an expired or closed session and check the rescan prompt.
 
 ## Live service and payment
@@ -84,3 +84,9 @@ npm.cmd exec -- vite preview --host 192.168.29.114 --port 4174 --strictPort
 - [ ] Check Android and iPhone PDF downloads, no guest print action, no Google link in the document and an unchanged cashier print flow.
 
 - [ ] On Android and iPhone, try Share on Google with copying unchecked and checked. Verify the exact note is available to paste only after opting in. Deny clipboard permission and check manual selection and the option to continue. Check the correct business opens and exit without posting a test review.
+
+## First order verification — physical checks pending
+- [ ] Scan the same printed code on two independent devices. Build and submit two carts. Refresh both. Verify two distinct references, an available table, no service access and no kitchen ticket.
+- [ ] Match the seated guest’s screen on Floor. Approve only that request. Check one occupied session and one kitchen ticket. Reject the remote request. Check its phone cannot see the order.
+- [ ] Rescan on the second device. Verify no access until staff approve the new join request. Check shared orders, later orders, service, settlement, release and the paid receipt and rating.
+- [ ] Change owner expiry, let a request expire and retry. Check history, audio after a staff gesture and fallback updates during a socket interruption. Repeat on Android and iPhone.

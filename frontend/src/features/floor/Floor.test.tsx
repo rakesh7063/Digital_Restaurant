@@ -1,3 +1,4 @@
+import { FirstOrders } from './FirstOrders';
 import { afterEach, it, expect, vi } from 'vitest';
 import { render, cleanup, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
@@ -161,4 +162,49 @@ it('offers explicit delivery and cancellation for priced water', async () => {
   expect(act).toHaveBeenCalledWith('requests/r/resolve');
   await userEvent.click(screen.getByText('Cancel without charge'));
   expect(act).toHaveBeenCalledWith('requests/r/cancel-water');
+});
+
+it('requires matching each device separately before accepting a first order or join', async () => {
+  const user = userEvent.setup();
+  const act = vi.fn(async () => true);
+  const client = new QueryClient({
+    defaultOptions: { queries: { enabled: false } },
+  });
+  const common = {
+    table: { name: 'Garden' },
+    submittedAt: order.createdAt,
+    expiresAt: order.createdAt,
+    items: order.items,
+    total: order.total,
+  };
+  client.setQueryData(['demo', 'floor', 'verification'], {
+    pending: [
+      { ...common, id: 'one', reference: 'A1234567', joining: false },
+      { ...common, id: 'two', reference: 'F1234567', joining: true },
+    ],
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <FirstOrders scope={['demo']} zone={tools.zone} act={act} />
+    </QueryClientProvider>,
+  );
+  const accept = screen.getByRole('button', { name: 'Accept Order' });
+  const join = screen.getByRole('button', { name: 'Approve device' });
+  const [first, second] = screen.getAllByLabelText(/Guest present/);
+  await user.click(accept);
+  expect(act).not.toHaveBeenCalled();
+  await user.click(first);
+  await user.click(join);
+  expect(act).not.toHaveBeenCalled();
+  await user.click(accept);
+  expect(act).toHaveBeenCalledWith('first-orders/one/approve', {
+    present: true,
+  });
+  await user.click(second);
+  await user.click(accept);
+  expect(act).toHaveBeenCalledTimes(1);
+  await user.click(join);
+  expect(act).toHaveBeenLastCalledWith('first-orders/two/approve', {
+    present: true,
+  });
 });

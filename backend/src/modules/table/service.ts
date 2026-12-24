@@ -24,7 +24,7 @@ function view(row: TableRow) {
     session: sessions[0] ?? null,
   };
 }
-function sessionView(row: Awaited<ReturnType<TableRepository['start']>>) {
+function sessionView(row: Awaited<ReturnType<TableRepository['seat']>>) {
   return {
     sessionId: row.id,
     expiresAt: row.expiresAt,
@@ -119,23 +119,17 @@ export class TableService {
       await this.repo.seat(tx, tenant, id, digest(randomCode()), lifetimeMs),
     );
   }
-  async start(code: string, slug?: string) {
-    const token = randomCode();
-    const session = await this.repo.start(
-      code,
-      digest(token),
-      lifetimeMs,
-      slug,
-    );
-    const feedbackToken = this.jwt.sign(
-      { tenant: session.table.restaurantId, sub: session.id },
-      { audience: 'paid-feedback', issuer: 'restaurant-api', expiresIn: '7d' },
-    );
+  authorize(session: DiningContext) {
     return {
-      ...sessionView(session),
-      token,
-      feedbackToken,
-      tokenType: 'Bearer',
+      ...session,
+      feedbackToken: this.jwt.sign(
+        { tenant: session.restaurantId, sub: session.sessionId },
+        {
+          audience: 'paid-feedback',
+          issuer: 'restaurant-api',
+          expiresIn: '7d',
+        },
+      ),
     };
   }
   async resolve(token: string): Promise<DiningContext> {

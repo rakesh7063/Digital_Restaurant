@@ -12,6 +12,9 @@ const item = z.object({
   unitPrice: money,
 });
 const cart = z.object({
+  estimatedTotal: money.optional(),
+  discount: money.optional(),
+  tax: money.optional(),
   count: z.number(),
   subtotal: money,
   quote: quote.optional(),
@@ -101,6 +104,8 @@ const session = z.object({
   restaurantName: z.string(),
 });
 const active = session.extend({
+  draft: z.boolean().optional(),
+  accessKey: code.optional(),
   token: code,
   feedbackToken: z.string().optional(),
 });
@@ -144,8 +149,12 @@ export function scan(raw: string, slug?: string) {
   if (!restore()) save({ slug, code: raw, scope: randomId() });
   return true;
 }
-export async function begin(v: Visit) {
-  const result = await request('dining/sessions', active, 'POST', {
+export async function begin(v: Visit, joining = false) {
+  const browser = localStorage.getItem('dining-browser') || randomId();
+  localStorage.setItem('dining-browser', browser);
+  const result = await request('dining/drafts', active, 'POST', {
+    browser,
+    joining,
     slug: v.slug,
     code: v.code,
   });
@@ -154,7 +163,45 @@ export async function begin(v: Visit) {
 export function browse(v: Visit) {
   return request('dining/menu', menu, 'POST', { slug: v.slug, code: v.code });
 }
-export async function readVisit(s: z.infer<typeof active>) {
+const first = z.object({
+  status: z.enum(['DRAFT', 'PENDING', 'REJECTED', 'EXPIRED', 'APPROVED']),
+  reference: z.string(),
+  joining: z.boolean(),
+  expiresAt: z.string(),
+  orderId: uuid.nullable(),
+  reason: z.string().nullable(),
+  total: z.string(),
+  basket: cart.nullable(),
+});
+type Live = Awaited<ReturnType<typeof liveVisit>>;
+export async function readVisit(
+  s: z.infer<typeof active>,
+): Promise<
+  Live & { first?: z.infer<typeof first>; approved?: z.infer<typeof active> }
+> {
+  if (!s.draft) return liveVisit(s);
+  const row = await request('dining/drafts', first, 'GET', undefined, s.token);
+  const approved =
+    row.status === 'APPROVED'
+      ? await request(
+          'dining/access',
+          session.extend({ feedbackToken: z.string() }),
+          'GET',
+          undefined,
+          s.accessKey,
+        )
+      : undefined;
+  return {
+    first: row,
+    approved: approved ? { ...approved, token: s.accessKey! } : undefined,
+    current: s,
+    basket: row.basket ?? { items: [], count: 0, subtotal: '0.00' },
+    orders: [],
+    requests: [],
+    bill: undefined,
+  };
+}
+async function liveVisit(s: z.infer<typeof active>) {
   const get = <T>(path: string, schema: z.ZodType<T>) =>
     request('dining/' + path, schema, 'GET', undefined, s.token);
   const [current, basket, orders, bills, requests] = await Promise.all([
@@ -180,7 +227,7 @@ export async function readVisit(s: z.infer<typeof active>) {
     [...orders, ...bills].some((row) => row.sessionId !== s.sessionId)
   )
     throw new ApiError(401);
-  return { current, basket, orders, bill: bills[0], requests };
+  return { current, basket, orders, bill: bills.at(0), requests };
 }
 
 export type Selection = {
@@ -195,11 +242,13 @@ export function change(
   id: string,
   quantity: number,
   selection?: Selection,
+  draft = false,
 ) {
+  const path = draft ? 'dining/drafts/cart/' : 'dining/cart/';
   return request(
     !quantity && selection?.lineId
-      ? 'dining/cart/lines/' + selection.lineId
-      : 'dining/cart/items/' + id,
+      ? path + 'lines/' + selection.lineId
+      : path + 'items/' + id,
     cart,
     quantity ? 'PUT' : 'DELETE',
     quantity
@@ -247,6 +296,17 @@ export async function submit(
     });
   sessionStorage.setItem(key, JSON.stringify(input));
   try {
+    if (s.draft) {
+      const row = await request(
+        'dining/drafts/submit',
+        z.object({ id: uuid }),
+        'POST',
+        input,
+        s.token,
+      );
+      sessionStorage.removeItem(key);
+      return row;
+    }
     const result = await request(
       'dining/orders',
       order,

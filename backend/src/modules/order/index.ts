@@ -1,3 +1,4 @@
+import { Verification, VerificationController } from './verification';
 import { Name, Optional } from '../../common/input';
 import {
   Injectable,
@@ -300,8 +301,8 @@ class Orders {
 }
 @Module({
   imports: [DatabaseModule, MenuModule],
-  providers: [OrderService, OrderRepository],
-  controllers: [Orders],
+  providers: [OrderService, OrderRepository, Verification],
+  controllers: [Orders, VerificationController],
   exports: [OrderService],
 })
 export class OrderModule {}

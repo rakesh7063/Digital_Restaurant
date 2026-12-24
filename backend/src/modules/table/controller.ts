@@ -1,3 +1,4 @@
+import { GoneException } from '@nestjs/common';
 import {
   Controller,
   Get,
@@ -145,8 +146,12 @@ export class DiningController {
   @UseGuards(ThrottlerGuard)
   @Post('sessions')
   @Header('Cache-Control', 'no-store')
-  start(@Body() body: Scan) {
-    return this.service.start(body.code, body.slug);
+  async start(@Body() body: Scan) {
+    await this.service.preview(body.code, body.slug);
+    throw new GoneException('Refresh the menu for staff verification');
+  }
+  @RequiresDining() @Get('access') access(@CurrentDining() s: DiningContext) {
+    return this.service.authorize(s);
   }
   @RequiresDining()
   @Get('session')

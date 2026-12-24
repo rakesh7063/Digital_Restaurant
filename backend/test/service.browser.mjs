@@ -111,13 +111,16 @@ async function main() {
     await diner.reload();
     await diner.getByText(/View cart.*251.00/).click();
     await click(diner, 'Place order');
-    await diner.getByText(/Awaiting confirmation/).waitFor();
+    await diner.getByText(/Order request sent/).waitFor();
+    waiter.once('dialog', (dialog) => dialog.accept());
+    await click(waiter, 'Accept Order');
+    await diner.getByText(/Confirmed/).waitFor();
     await click(diner, 'Call waiter');
     await click(waiter, 'Resolve');
     await click(manager, 'Floor');
-    await manager.getByText('Confirm', { exact: true }).waitFor();
+    await manager.getByText('In kitchen', { exact: true }).waitFor();
     await shot(manager, 'floor');
-    await click(waiter, 'Confirm');
+    await kitchen.getByText('Start cooking', { exact: true }).waitFor();
     await click(kitchen, 'Start cooking');
     await diner.getByText(/In the kitchen/).waitFor();
     await diner.locator('#alert').waitFor({ state: 'hidden' });
@@ -165,6 +168,7 @@ async function main() {
         db.payment.deleteMany({ where }),
         db.bill.deleteMany({ where }),
         db.kitchenTicket.deleteMany({ where }),
+        db.pendingOrderRequest.deleteMany({ where }),
         db.order.deleteMany({ where }),
         db.tableSession.deleteMany({ where }),
         db.restaurantTable.deleteMany({ where }),

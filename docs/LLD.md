@@ -40,15 +40,19 @@ sequenceDiagram
  Browser->>API: Preview QR code
  API->>DB: Resolve enabled table and occupancy
  API-->>Browser: Restaurant, table and availability
- Browser->>API: Confirm check-in
- API->>DB: Lock enabled table by QR code
- API->>DB: Retire expired session and check occupancy
- alt available
- API->>DB: Store credential digest and commit
- API-->>Browser: Return token and deadline
- else occupied
- API-->>Browser: 409
+ Browser->>API: Open draft, edit basket and submit quote
+ API->>DB: Save pending request only
+ API-->>Browser: Display reference
+ Staff->>API: Approve physically matched request
+ API->>DB: Lock table and request, check deadline, availability and prices
+ alt valid first order
+ API->>DB: Commit seat, confirmed order, lines, ticket, grant and audit
+ else approved additional device
+ API->>DB: Link grant only to same live unbilled session
+ else invalid
+ API-->>Staff: Conflict, no new seat
  end
+ API-->>Browser: Private status invalidation after commit
  Browser->>API: Present dining bearer
  API->>DB: Verify digest, deadline, closure and enabled table
  API-->>Browser: Dining context or 401

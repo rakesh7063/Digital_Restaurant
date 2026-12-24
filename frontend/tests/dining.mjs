@@ -159,6 +159,15 @@ export async function verifyDining(browser, base, seed, foreign, db) {
   await page.getByRole('searchbox').fill('missing');
   await expect(page.getByText(/No dishes match/)).toBeVisible();
   await page.getByRole('searchbox').clear();
+  await page.route(
+    '**/api/v1/dining/drafts',
+    (route) => route.fulfill({ status: 404, json: {} }),
+    { times: 1 },
+  );
+  await button('Start dining').click();
+  await expect(
+    page.getByText(/Ordering is unavailable for this QR code/),
+  ).toBeVisible();
   await button('Start dining').click();
   await button('Add Masala Dosa').waitFor();
   await expect(page.getByText('Live updates')).toBeVisible({ timeout: 10000 });
@@ -229,7 +238,7 @@ export async function verifyDining(browser, base, seed, foreign, db) {
   // Change the menu after the guest submits the quote, before the API receives it.
   // A background cart refresh cannot then race the button click.
   async function submitStale(change) {
-    const url = '**/api/v1/dining/orders';
+    const url = '**/api/v1/dining/drafts/submit';
     const intercept = async (route) => {
       if (route.request().method() === 'POST') await update(change);
       await route.continue();
@@ -238,7 +247,7 @@ export async function verifyDining(browser, base, seed, foreign, db) {
     try {
       const conflict = page.waitForResponse(
         (r) =>
-          r.url().endsWith('/api/v1/dining/orders') &&
+          r.url().endsWith('/api/v1/dining/drafts/submit') &&
           r.request().method() === 'POST',
       );
       await button('Place order').click();
@@ -292,7 +301,7 @@ export async function verifyDining(browser, base, seed, foreign, db) {
   await notes.fill('  Less spicy  ');
   await fits();
   const ids = [];
-  await page.route('**/api/v1/dining/orders', async (route) => {
+  await page.route('**/api/v1/dining/drafts/submit', async (route) => {
     const req = route.request();
     if (req.method() !== 'POST') return route.continue();
     ids.push(req.postDataJSON().requestId);
@@ -315,7 +324,20 @@ export async function verifyDining(browser, base, seed, foreign, db) {
     expect(page.locator('[aria-current="step"]')).toContainText(title, {
       timeout: 12000,
     });
-  await status('Awaiting confirmation');
+  await expect(page.getByText(/Order request sent/)).toBeVisible();
+  await expect(action('Accept Order')).toBeDisabled();
+  await expect.poll(played).toEqual([659, 880, 523, 784, 1047]);
+  expect(await staff('orders', undefined, 'GET')).toHaveLength(0);
+  expect(
+    await db.tableSession.count({
+      where: { restaurantId: seed.restaurantId, closedAt: null },
+    }),
+  ).toBe(0);
+  await page.reload();
+  await expect(page.getByText(/Order request sent/)).toBeVisible();
+  await waiter.getByLabel(/Guest present/).check();
+  await action('Accept Order').click();
+  await status('Confirmed');
   expect(ids).toHaveLength(2);
   expect(ids[0]).toBe(ids[1]);
   const orders = await staff('orders', undefined, 'GET');
@@ -338,17 +360,17 @@ export async function verifyDining(browser, base, seed, foreign, db) {
   await other.goto(page.url());
   await expect(other.getByText('Order unavailable')).toBeVisible();
   await expect(other.getByText('#' + order.number)).toHaveCount(0);
-  await db.tableSession.updateMany({
+  await db.pendingOrderRequest.updateMany({
     where: { restaurantId: foreign.restaurantId },
     data: { expiresAt: new Date(0) },
   });
   await other.reload();
-  await other.waitForURL(base + '/guest/rescan');
+  await expect(other.getByText('Request expired')).toBeVisible();
   await other.close();
   await button('Call waiter').click();
   await expect(page.getByText('Call waiter · Sent')).toBeVisible();
   await action('Acknowledge').waitFor();
-  await expect.poll(played).toEqual([659, 880, 523, 659, 880, 660]);
+  await expect.poll(played).toEqual([659, 880, 523, 784, 1047, 880, 660]);
   await action('Notifications').click();
   const alerts = waiter.getByRole('dialog', { name: 'Notifications' });
   await expect(alerts).toContainText('Waiter called');
@@ -357,12 +379,12 @@ export async function verifyDining(browser, base, seed, foreign, db) {
   await alerts.getByRole('button', { name: 'Preview Water requested' }).click();
   await expect
     .poll(played)
-    .toEqual([659, 880, 523, 659, 880, 660, 587, 784, 988]);
+    .toEqual([659, 880, 523, 784, 1047, 880, 660, 587, 784, 988]);
   await expect(
     alerts.getByRole('button', { name: 'Preview New kitchen ticket' }),
   ).toHaveCount(0);
   await alerts.getByRole('button', { name: 'Close notifications' }).click();
-  await action('Confirm').waitFor();
+  await action('Active 1').click();
   if (process.env.SCREENSHOTS)
     await waiter.screenshot({
       path: process.env.SCREENSHOTS + '/phase4.png',
@@ -386,7 +408,7 @@ export async function verifyDining(browser, base, seed, foreign, db) {
   }
   await page.route('**/socket.io/**', (r) => r.abort());
   await page.reload();
-  await status('Awaiting confirmation');
+  await status('Confirmed');
   await expect(
     page.getByText('Checking for updates every 6 seconds'),
   ).toBeVisible();
@@ -394,9 +416,9 @@ export async function verifyDining(browser, base, seed, foreign, db) {
   await waiter.reload();
   await expect(waiter.getByText('Polling every 6 seconds')).toBeVisible();
   expect(await played()).toEqual([]);
-  await action('Confirm').click();
-  await expect(action('Mute sound')).toBeVisible();
+  await expect(action('Confirm')).toHaveCount(0);
   await action('Active 1').click();
+  await expect(action('Mute sound')).toBeVisible();
 
   await status('Confirmed');
   await page.unroute('**/socket.io/**');

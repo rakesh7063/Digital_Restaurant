@@ -23,7 +23,9 @@ function button(text, fn, style) {
   node.onclick = fn;
   return node;
 }
+let draft;
 async function request(route, method = 'GET', body) {
+  if (draft && route.startsWith('cart')) route = 'drafts/' + route;
   const headers = {};
   if (body) headers['Content-Type'] = 'application/json';
   if (token && !body?.code) headers.Authorization = 'Bearer ' + token;
@@ -41,6 +43,8 @@ let orders = [],
   pending = [],
   socket;
 function forget() {
+  draft = null;
+  sessionStorage.removeItem(storageKey + ':draft');
   socket?.disconnect();
   socket = null;
   orders = [];
@@ -73,7 +77,7 @@ function draw() {
       ? 'Browse the menu, then start dining to add dishes.'
       : 'Browse only · This table is occupied.';
   renderVisit();
-  $('footer').hidden = !!bills.length || (!session && !menu.available);
+  $('footer').hidden = !!bills.length;
   action.textContent = session
     ? 'View cart · ' +
       cart.count +
@@ -81,7 +85,9 @@ function draw() {
       (cart.count === 1 ? 'item' : 'items') +
       ' · ' +
       money(cart.subtotal)
-    : 'Start dining';
+    : menu.available
+      ? 'Start dining'
+      : 'Request to join';
   action.setAttribute('aria-label', action.textContent);
   const nav = $('nav');
   const left = nav.scrollLeft;
@@ -205,6 +211,39 @@ function renderCart() {
 }
 async function refresh() {
   menu = await request('menu', 'POST', { code });
+  if (draft) {
+    const state = await request('drafts');
+    if (state.status === 'DRAFT') {
+      session = draft;
+      cart = state.basket;
+      draw();
+      $('#visit').hidden = true;
+      return;
+    }
+    if (state.status === 'PENDING') {
+      $('main').hidden = $('footer').hidden = $('#visit').hidden = true;
+      $('#status').textContent =
+        (state.joining
+          ? 'Join request sent. '
+          : 'Order request sent. Our staff will confirm your order shortly. ') +
+        'Reference ' +
+        state.reference;
+      return;
+    }
+    $('main').hidden = false;
+    if (state.status !== 'APPROVED') {
+      forget();
+      draw();
+      notify(state.reason || 'Request expired. Please try again.');
+      return;
+    }
+    token = draft.accessKey;
+    const verified = await request('access');
+    sessionStorage.setItem(storageKey + ':proof', verified.feedbackToken);
+    sessionStorage.setItem(storageKey, token);
+    draft = null;
+    sessionStorage.removeItem(storageKey + ':draft');
+  }
   if (token) {
     session = await request('session');
     cart = await request('cart');
@@ -296,10 +335,15 @@ action.onclick = () =>
       await refresh();
       if (!bills.length) dialog.showModal();
     } else {
-      session = await request('sessions', 'POST', { code });
-      token = session.token;
-      sessionStorage.setItem(storageKey + ':proof', session.feedbackToken);
-      sessionStorage.setItem(storageKey, token);
+      const browser = localStorage.getItem('dining-browser') || uuid();
+      localStorage.setItem('dining-browser', browser);
+      session = draft = await request('drafts', 'POST', {
+        code,
+        browser,
+        joining: !menu.available,
+      });
+      token = draft.token;
+      sessionStorage.setItem(storageKey + ':draft', JSON.stringify(draft));
       await refresh();
     }
   });
@@ -316,13 +360,14 @@ document.addEventListener('visibilitychange', () => {
 });
 run(async () => {
   if (!/^[A-Za-z0-9_-]{43}$/.test(code)) throw 400;
-  token = sessionStorage.getItem(storageKey);
+  draft = JSON.parse(sessionStorage.getItem(storageKey + ':draft') || 'null');
+  token = draft?.token || sessionStorage.getItem(storageKey);
   await refresh();
 });
 
 function renderVisit() {
-  $('#visit').hidden = !session;
-  if (!session) return;
+  $('#visit').hidden = !session || !!draft;
+  if (!session || draft) return;
   const tracking = $('#tracking');
   tracking.replaceChildren();
   const labels = {
@@ -395,6 +440,10 @@ async function syncVisit() {
   );
 }
 function updateVisit() {
+  if (draft) {
+    if (!document.hidden) run(refresh);
+    return;
+  }
   if (!session || busy || document.hidden) return;
   run(async () => {
     const prior = JSON.stringify([orders, bills, pending]);
@@ -422,7 +471,7 @@ $('#place').onclick = () =>
     const key = 'attempt:' + session.sessionId + ':' + cart.quote;
     const requestId = sessionStorage.getItem(key) || uuid();
     sessionStorage.setItem(key, requestId);
-    const order = await request('orders', 'POST', {
+    const order = await request(draft ? 'drafts/submit' : 'orders', 'POST', {
       requestId,
       quote: cart.quote,
     });
@@ -430,6 +479,9 @@ $('#place').onclick = () =>
     dialog.close();
     await refresh();
     window.scrollTo(0, 0);
-    notify('Order #' + order.number + ' sent');
+    if (order.number) notify('Order #' + order.number + ' sent');
   });
+setInterval(() => {
+  if (draft) updateVisit();
+}, 2500);
 setInterval(updateVisit, 10000);

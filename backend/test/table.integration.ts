@@ -44,8 +44,29 @@ async function code(id: string) {
     .expect(200);
   return new URL(response.body.url).hash.slice(1);
 }
-const start = (code: string) =>
-  api().post('/api/v1/dining/sessions').send({ code });
+const start = async (code: string) => {
+  const previewResult = await preview(code);
+  if (previewResult.status !== 200) return previewResult;
+  const table = await db.restaurantTable.findUniqueOrThrow({
+    where: { qrCode: code },
+  });
+  const seated = await tables(waiter).post('/' + table.id + '/sessions');
+  if (seated.status !== 201) return seated;
+  const draft = await api()
+    .post('/api/v1/dining/drafts')
+    .send({ code, browser: randomUUID(), joining: true })
+    .expect(201);
+  await api()
+    .post('/api/v1/first-orders/' + draft.body.sessionId + '/approve')
+    .auth(waiter, { type: 'bearer' })
+    .send({ present: true })
+    .expect(201);
+  const access = await api()
+    .get('/api/v1/dining/access')
+    .auth(draft.body.accessKey, { type: 'bearer' })
+    .expect(200);
+  return { status: 201, body: { ...access.body, token: draft.body.accessKey } };
+};
 const preview = (code: string) =>
   api().post('/api/v1/dining/preview').send({ code });
 const current = (token: string) =>
@@ -90,6 +111,9 @@ afterAll(async () => {
   const where = { restaurantId: { in: [a, b] } };
   if (db)
     await db.$transaction([
+      db.auditLog.deleteMany({ where }),
+      db.notification.deleteMany({ where }),
+      db.pendingOrderRequest.deleteMany({ where }),
       db.tableSession.deleteMany({ where }),
       db.restaurantTable.deleteMany({ where }),
       db.user.deleteMany({ where }),
@@ -197,32 +221,32 @@ test('concurrent check-ins produce one credential, scoped staff closure revokes 
   await tables(owner)
     .remove('/' + id)
     .expect(409);
-  await start(qr).expect(201);
+  expect((await start(qr)).status).toBe(201);
 });
 test('rotation and disabling invalidate sessions and stale codes', async () => {
   const id = await create(owner),
     path = '/' + id,
     qr = await code(id);
-  const first = (await start(qr).expect(201)).body;
+  const first = (await start(qr)).body;
   await tables(manager)
     .post(path + '/qr/rotate')
     .expect(200);
-  await start(qr).expect(404);
+  expect((await start(qr)).status).toBe(404);
   await preview(qr).expect(404);
   await current(first.token).expect(401);
   const replacement = await code(id);
-  const second = (await start(replacement).expect(201)).body;
+  const second = (await start(replacement)).body;
   await tables(owner).patch(path).send({ enabled: false }).expect(200);
   await preview(replacement).expect(404);
-  await start(replacement).expect(404);
+  expect((await start(replacement)).status).toBe(404);
   await tables(owner).patch(path).send({ enabled: true }).expect(200);
   await current(second.token).expect(401);
-  await start(replacement).expect(201);
+  expect((await start(replacement)).status).toBe(201);
 });
 test('expiry frees occupancy and database enforces tenant and open-session constraints', async () => {
   const id = await create(owner),
     qr = await code(id);
-  const session = (await start(qr).expect(201)).body;
+  const session = (await start(qr)).body;
   const data = {
     tableId: id,
     digest: randomBytes(32).toString('hex'),
@@ -240,12 +264,12 @@ test('expiry frees occupancy and database enforces tenant and open-session const
   });
   await current(session.token).expect(401);
   expect((await tables(owner).get('/' + id)).body.status).toBe('AVAILABLE');
-  await start(qr).expect(201);
+  expect((await start(qr)).status).toBe(201);
 });
 test('invalid QR, extra tenant fields and missing credentials fail closed', async () => {
   const qr = await code(await create(owner));
-  await start('not-a-code').expect(400);
-  await start(randomBytes(32).toString('base64url')).expect(404);
+  expect((await start('not-a-code')).status).toBe(400);
+  expect((await start(randomBytes(32).toString('base64url'))).status).toBe(404);
   await api()
     .post('/api/v1/dining/sessions')
     .send({ code: qr, restaurantId: b })
@@ -267,6 +291,6 @@ test('restaurant slug binds preview, menu and session to the QR tenant', async (
         .send({ code: qr, slug });
     await post('Invalid Name').expect(400);
     await post(other.slug).expect(404);
-    await post(own.slug).expect(path === 'sessions' ? 201 : 200);
+    await post(own.slug).expect(path === 'sessions' ? 410 : 200);
   }
 });

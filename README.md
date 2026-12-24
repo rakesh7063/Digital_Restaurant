@@ -2,6 +2,8 @@
 
 **A multi-tenant restaurant SaaS application for QR ordering, kitchen service and billing.**
 
+A copied table QR could previously reserve a table remotely. Now only staff can seat a party. Start dining opens a private cart. The waiter checks the on-screen reference in person and accepts the order once to seat the party and send it to the kitchen. Extra devices need separate approval. Printed codes are unchanged. See the [demo](docs/DEMO_GUIDE.md), [API](docs/API.md) and [rollout](docs/DEPLOYMENT.md).
+
 Guests scan a table QR code, choose dishes and follow their order on a phone. Waiters, kitchen staff and cashiers work from the same dining session. Owners can see what sold and what remains unpaid without collecting separate updates from each team.
 
 [Frontend tour](#frontend-tour) · [Quick start](#quick-start) · [Modules](#modules) · [System design](#system-design) · [Development and testing](#development-and-testing)
@@ -23,7 +25,7 @@ Use **Owner → Overview → Guest feedback and public QR** to review ratings, m
 | QR type | Where to put it | What guests can do |
 | --- | --- | --- |
 | Public menu at `/menu/:restaurantSlug` | Shop window, social profile or flyer | Browse, search and filter the menu. This link carries no ordering credential. |
-| Table QR | The assigned table | Start dining, place orders, request service and view the bill. |
+| Table QR | The assigned table | Build a cart, show the first request to staff and follow the verified visit. |
 
 After payment, the original guest tab offers five stars, an optional private note to the restaurant owner (500 characters) and Skip. A guest who submits a visit score can optionally rate each purchased dish once. The rating window ends at the earlier of 24 hours after settlement and seven days after the session started for newly issued tokens. Keep the same browser tab open after the table closes. Manual staff-only visits have no guest feedback credential.
 
@@ -80,7 +82,7 @@ Blank optional fields clear saved values. Absent dishes, customization options, 
 
 ## Database security
 
-TadkaTap connects to PostgreSQL through Nest and Prisma. Keep the Supabase Data API disabled for a dedicated project. The private-table migration enables default-deny RLS on 25 application tables plus Prisma history and removes API grants. The compatible Prisma owner still bypasses RLS, so tenant authorization remains mandatory in Nest. Read the [security audit, preflight and rollback guide](docs/DATABASE_SECURITY.md) before deploying. Render can run migrations automatically on startup.
+TadkaTap connects to PostgreSQL through Nest and Prisma. Keep the Supabase Data API disabled for a dedicated project. The private-table migration enables default-deny RLS on 25 application tables plus Prisma history and removes API grants. Migration 20 adds the same protection to PendingOrderRequest. The compatible Prisma owner still bypasses RLS, so tenant authorization remains mandatory in Nest. Read the [security audit, preflight and rollback guide](docs/DATABASE_SECURITY.md) before deploying. Render can run migrations automatically on startup.
 
 ## Quick start
 
@@ -132,7 +134,7 @@ Vite proxies API and Socket.IO traffic to port 8080. For QR links generated for 
 Use separate browser profiles for the guest and staff to keep sign-ins independent.
 
 1. **Guest** — Open the menu link, start dining, add a dish and submit the order.
-2. **Waiter** — Open **Orders**, check the selection and confirm it.
+2. **Waiter** — Open **Orders → First Order Requests**. Match the displayed reference with the phone at the table, check **Guest present** and select **Accept Order**.
 3. **Kitchen** — Start preparation and mark the ticket ready. Enable audio in the browser if you want sound alerts.
 4. **Waiter** — Mark the food served. Try a second order before requesting the bill.
 5. **Cashier** — Issue the bill, check the served items, record the payment method and print the receipt.

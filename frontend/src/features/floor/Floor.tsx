@@ -1,3 +1,4 @@
+import { FirstOrders } from './FirstOrders';
 import { useState, useRef, useEffect, type ReactNode } from 'react';
 import { X, Users, RefreshCw, Plus, Radio } from 'lucide-react';
 import { toast } from 'sonner';
@@ -289,6 +290,7 @@ export function Floor({ scope, queue, readOnly, zone, events }: Props) {
       </div>
       {!panel && warning}
       <fieldset className="min-w-0 space-y-6" disabled={busy}>
+        {!readOnly && <FirstOrders scope={scope} zone={zone} act={perform} />}
         <div
           className={cn(
             'grid items-start gap-6',

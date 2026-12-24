@@ -65,12 +65,21 @@ All paths use /api/v1. Table operations require staff bearer authentication. Own
 | POST | /tables/sessions/{sessionId}/close | End one live session, returns 204 |
 | GET | /dining/scan | Public confirmation page opened by QR |
 | POST | /dining/preview | Public restaurant and table names, capacity and availability |
-| POST | /dining/sessions | Create a dining session and return a bearer credential once |
+| POST | /dining/sessions | Retired. Valid QR returns 410, refresh the client |
 | GET | /dining/session | Resolve current dining bearer credential |
 
-Both public POST routes accept only `{"code":"<43-character QR fragment>"}`. The fragment follows the # in the generated URL. A malformed code returns 400. Unknown, disabled and replaced codes return 404. An occupied table returns 409 on session creation. The preview never reserves a table.
+Preview accepts {"code":"<43-character QR fragment>","slug":"birch-cafe"}. The slug is optional. A malformed code returns 400. Unknown, disabled and replaced codes return 404. Preview never reserves a table.
 
-The session creation response contains token, tokenType, sessionId, restaurantId, tableId, tableName, restaurantName and expiresAt. For /dining/session send the dining token in the Authorization Bearer header instead of the staff JWT. Invalid, closed or expired credentials return 401. The lookup omits the token. Session IDs alone confer no access.
+### First orders and device approval
+
+Use /api/v1 throughout. Example responses below omit unrelated fields. Keep every secret out of URLs and logs.
+
+1. POST /dining/drafts with {"code":"<QR fragment>","browser":"838238c4-bd0c-45d7-85df-817f761e04a5"}. Optional slug as above. Response {"draft":true,"sessionId":"<draft UUID>","token":"<request secret>","accessKey":"<inactive visit secret>"}. The sessionId field is a client cache key until approval. No session exists for a new cart. On an occupied table add "joining":true to request access to the existing unbilled visit instead, skipping steps 2 and 3.
+2. Use Authorization Bearer with token for draft operations. PUT /dining/drafts/cart/items/:dishId with {"quantity":2} returns the priced basket and quote. Size, extras and line replacement follow the regular cart contract. DELETE /dining/drafts/cart/items/:dishId, /dining/drafts/cart/lines/:lineId or /dining/drafts/cart removes the dish, variant or cart contents.
+3. POST /dining/drafts/submit with {"requestId":"9c1140f2-37c9-40e0-9efc-937b752a9a29","quote":"<server hash>","notes":"No chilli"}. Response {"id":"<request UUID>","reference":"4CA120FA"}. Retry the same payload on a lost response. Changed submissions or stale quotes return 409.
+4. GET /dining/drafts returns e.g. {"status":"PENDING","reference":"4CA120FA","joining":false,"total":"104.50","expiresAt":"2026-12-23T12:03:00Z"}. DRAFT includes basket. REJECTED or EXPIRED requires a fresh request. APPROVED includes orderId for a first order. Socket.IO auth requestToken uses the request secret. Poll if disconnected.
+5. Staff JWT for waiter, manager or restaurant owner grants GET /first-orders with pending array. Owner also receives history, repeated and minutes. POST /first-orders/:id/approve with {"present":true} after matching in person returns {"id":"<request UUID>","status":"APPROVED"}. POST /first-orders/:id/reject with {} declines. Refresh on 409. Owner alone can PATCH /first-orders/settings with {"minutes":3} for future requests.
+6. After approval send accessKey as the dining bearer to GET /dining/access for the real sessionId and feedbackToken. Continue with normal dining routes and GET /dining/session. Invalid, closed and expired credentials return 401. Neither the displayed reference nor a request UUID authorizes access. Public menu slugs cannot substitute for table codes.
 
 ## Customer menu and cart
 
@@ -142,7 +151,7 @@ Connect Socket.IO to the /updates namespace using auth.staffToken or auth.dining
 - Demo notification uses the server settings SMTP_URL, SMTP_FROM and DEMO_NOTIFY_TO together. A database-backed worker polls every 30 seconds and also runs after commit. Failures retry with exponential backoff from two minutes up to one hour. A crash after SMTP acceptance and before recording notifiedAt can duplicate a notification. Deduplicate by reference. A receipt confirms storage only.
 - Menu create, patch, owner list, and guest catalog support dietary values UNKNOWN, VEGETARIAN and NON_VEGETARIAN. Omission on create defaults to UNKNOWN. A partial edit preserves the previous value unless explicitly changed.
 - Platform creation accepts a unique 1-63 character lowercase alphanumeric slug with single interior hyphens. Existing API clients omitting it receive a generated UUID slug. Invalid or reserved values return 400. Conflicts return 409. Reserved names include admin, api, app, assets, auth, billing, book-demo, dashboard, demo, dining, docs, guest, health, kitchen, login, logout, menu, notifications, orders, owner, platform, privacy, public, r, register, reports, root, settings, signup, socket, staff, support, tables, terms, www.
-- POST dining/preview, dining/menu and dining/sessions accept optional slug alongside code. Mismatches return 404. Existing fragment-only links continue to work. Avoid logging link paths with tokens or request bodies.
+- POST dining/preview, dining/menu and dining/drafts accept optional slug alongside code. Mismatches return 404. Existing fragment-only links continue to work. Avoid logging link paths with tokens or request bodies.
 
 ## Guest dish sizes and extras
 
@@ -180,7 +189,7 @@ Paths use the existing `/api/v1` prefix. No new service is required. The guest c
 
 | Method and path | Access and contract |
 | --- | --- |
-| POST /dining/sessions | A valid table QR now also returns `feedbackToken`, a signed JWT for audience `paid-feedback` bound to the tenant and table session. New proofs have a seven-day hard expiry from check-in for late settlement. All receipt and rating calls also require a payment less than 24 hours old. |
+| GET /dining/access | A verified dining credential returns `feedbackToken`, a signed JWT for audience `paid-feedback` bound to the tenant and table session. New proofs have a seven-day hard expiry from check-in for late settlement. All receipt and rating calls also require a payment less than 24 hours old. |
 | GET /public/menu/:slug | Public read-only catalog for an enabled restaurant. Returns branding and categories. No seat, token, payment, bill or order details. No POST handler. A slug cannot replace a table code or dining credential. |
 | POST /feedback/receipt | JSON body `{token}`. Returns the matching itemized bill, payment method without reference, restaurant branding and address, optional Google URL, submitted overall stars or null and remaining eligible dishes. Does not reactivate the table. |
 | POST /feedback/rating | `{token, stars, comment?}` with an integer from 1 through 5. Optional private comment up to 500 characters. Blank comments are stored as null. Unique per verified payment. |

@@ -125,17 +125,6 @@ export class TableRepository {
       },
     });
   }
-  start(qrCode: string, digest: string, lifetimeMs: number, slug?: string) {
-    return this.db.$transaction(async (tx) => {
-      const rows = await tx.$queryRaw<
-        { id: string; restaurantId: string }[]
-      >`SELECT id,"restaurantId" FROM "RestaurantTable"
- WHERE "qrCode" = ${qrCode} AND enabled AND EXISTS (SELECT 1 FROM "Restaurant" r WHERE r.id="restaurantId" AND r.enabled AND (${slug ?? null}::text IS NULL OR r.slug=${slug ?? null})) FOR UPDATE`;
-      const row = rows[0];
-      if (!row) throw new NotFoundException();
-      return this.claim(tx, row.restaurantId, row.id, digest, lifetimeMs);
-    });
-  }
   async seat(
     tx: Prisma.TransactionClient,
     restaurantId: string,
@@ -176,9 +165,16 @@ export class TableRepository {
     });
   }
   resolve(digest: string) {
-    return this.db.tableSession.findUnique({
+    return this.db.tableSession.findFirst({
       where: {
-        digest,
+        OR: [
+          { digest },
+          {
+            firstRequests: {
+              some: { sessionDigest: digest, status: 'APPROVED' },
+            },
+          },
+        ],
         ...live(),
         table: { enabled: true, restaurant: { enabled: true } },
       },

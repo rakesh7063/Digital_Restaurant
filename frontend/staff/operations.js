@@ -60,7 +60,8 @@ function calls(rows) {
   );
 }
 export async function floor() {
-  const [orders, requests] = await Promise.all([
+  const [first, orders, requests] = await Promise.all([
+    api('first-orders'),
     api('orders'),
     api('requests'),
   ]);
@@ -96,6 +97,37 @@ export async function floor() {
       Requests: requests.length,
     }),
     calls(requests),
+    title('First Order Requests'),
+    grid(
+      first.pending.map((r) =>
+        box(
+          'card',
+          strong(r.table.name + ' · #' + r.reference),
+          hint(time(r.submittedAt)),
+          r.joining ? strong('Join visit') : items(r.items),
+          strong(money(r.total)),
+          hint('Verify guest and reference at the table before accepting.'),
+          actions(
+            btn(
+              r.joining ? 'Approve device' : 'Accept Order',
+              () => {
+                if (
+                  window.confirm(
+                    'Guest present with reference ' + r.reference + '?',
+                  )
+                )
+                  return mutate('first-orders/' + r.id + '/approve', 'POST', {
+                    present: true,
+                  });
+              },
+              'primary',
+            ),
+            post('Reject', 'first-orders/' + r.id + '/reject'),
+          ),
+        ),
+      ),
+      'No pending requests.',
+    ),
     title('Open orders'),
     grid(cards, 'No open orders. New orders will appear here.'),
   ];
@@ -253,7 +285,9 @@ export async function counter() {
 let range;
 export async function reports() {
   const zone = state.restaurant?.timeZone || 'Asia/Kolkata';
-  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: zone }).format(new Date());
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: zone }).format(
+    new Date(),
+  );
   range ??= { from: today, to: today };
   const [data, audit] = await Promise.all([
     api('reports/sales?local=1&' + new URLSearchParams(range)),

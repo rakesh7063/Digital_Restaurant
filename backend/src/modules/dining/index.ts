@@ -1,3 +1,4 @@
+export { summary } from './service';
 import { Optional, Name } from '../../common/input';
 import {
   Body,
@@ -41,7 +42,7 @@ import { DiningService } from './service';
 import { CartRepository } from './repository';
 
 export { DiningService };
-class Quantity {
+export class Quantity {
   @Optional() @IsUUID() replaceLineId?: string;
   @Optional() @Matches(/^[a-f0-9]{64}$/) quote?: string;
   @Optional() @Name(30) size?: string;
